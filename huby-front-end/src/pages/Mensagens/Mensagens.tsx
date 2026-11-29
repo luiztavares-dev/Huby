@@ -4,6 +4,7 @@ import { Navbar } from '../../components/navbar/Navbar';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { API_URL } from '../../services/home';
+import { obterUsuarioLocal } from '../../services/sessao';
 import './Mensagens.css';
 
 const WS_URL = API_URL.replace(/^http/, 'ws');
@@ -65,12 +66,12 @@ export function Mensagens() {
 
  
   useEffect(() => {
-    const dadosSalvos = localStorage.getItem('huby_user');
-    if (!dadosSalvos) {
+    const usuarioLocal = obterUsuarioLocal<UsuarioData>();
+    if (!usuarioLocal) {
       navigate('/login');
       return;
     }
-    setLoggedUser(JSON.parse(dadosSalvos));
+    setLoggedUser(usuarioLocal);
   }, [navigate]);
 
 

@@ -4,9 +4,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -25,6 +29,9 @@ public class AuthController {
     private UsuarioRepository repository;
 
     @Autowired
+    private SessaoService sessaoService;
+
+    @Autowired
     private ConteudoRepository conteudoRepository;
 
     @Autowired
@@ -38,6 +45,13 @@ public class AuthController {
                                       List<Conteudo> participados) {
     }
 
+    public record RespostaAutenticacao(Usuario usuario, String token, LocalDateTime expiraEm) {
+    }
+
+    private ResponseEntity<RespostaAutenticacao> respostaAutenticada(Usuario usuario) {
+        SessaoService.SessaoEmitida sessao = sessaoService.emitir(usuario);
+        return ResponseEntity.ok(new RespostaAutenticacao(usuario, sessao.token(), sessao.expiraEm()));
+    }
 
     @PostMapping("/registrar")
     public ResponseEntity<?> registrar(@RequestBody Usuario novoUsuario) {
@@ -49,7 +63,7 @@ public class AuthController {
         novoUsuario.setSenha(senhaCriptografada);
 
         Usuario salvo = repository.save(novoUsuario);
-        return ResponseEntity.ok(salvo);
+        return respostaAutenticada(salvo);
     }
 
    
@@ -58,7 +72,7 @@ public class AuthController {
         Usuario usuarioNoBanco = repository.findByLogin(dadosLogin.getLogin());
         
         if (usuarioNoBanco != null && BCrypt.checkpw(dadosLogin.getSenha(), usuarioNoBanco.getSenha())) {
-            return ResponseEntity.ok(usuarioNoBanco);
+            return respostaAutenticada(usuarioNoBanco);
         }
         
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Erro: Login ou senha incorretos.");
@@ -67,13 +81,18 @@ public class AuthController {
    
     @PostMapping("/google")
     public ResponseEntity<?> loginComGoogle(@RequestBody Map<String, String> payload) {
-        String token = payload.get("token");
-        if (token == null) return ResponseEntity.badRequest().body("Erro: Token não fornecido.");
+        String tokenGoogle = payload.get("token");
+        if (tokenGoogle == null) return ResponseEntity.badRequest().body("Erro: Token não fornecido.");
 
         try {
             RestTemplate restTemplate = new RestTemplate();
-            String url = "https://www.googleapis.com/oauth2/v3/userinfo?access_token=" + token;
-            ResponseEntity<Map> response = restTemplate.getForEntity(url, Map.class);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(tokenGoogle);
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    "https://www.googleapis.com/oauth2/v3/userinfo",
+                    HttpMethod.GET,
+                    new HttpEntity<>(headers),
+                    Map.class);
             
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 Map<String, Object> body = response.getBody();
@@ -98,7 +117,7 @@ public class AuthController {
                     usuarioNoBanco.setSenha(BCrypt.hashpw(senhaAleatoria, BCrypt.gensalt()));
                     usuarioNoBanco = repository.save(usuarioNoBanco);
                 }
-                return ResponseEntity.ok(usuarioNoBanco);
+                return respostaAutenticada(usuarioNoBanco);
             }
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Erro: Token do Google inválido.");

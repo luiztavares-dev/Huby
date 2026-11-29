@@ -1,4 +1,5 @@
 import type { ComentarioApi, TipoConteudo } from '../types/conteudo'
+import { limparSessao, obterTokenSessao, SessaoExpiradaError } from './sessao'
 
 export type MidiaJogoApi = {
     tipo: 'image' | 'video'
@@ -107,4 +108,32 @@ export async function publicarJogo(payload: NovoJogoApi): Promise<ConteudoApi> {
     }
 
     return resposta.json() as Promise<ConteudoApi>
+}
+
+export async function excluirConteudo({ conteudoId, tipo }: {
+    conteudoId: string
+    tipo: 'JOGO' | 'EVENTO' | 'GAME_JAM'
+}): Promise<void> {
+    const token = obterTokenSessao()
+    if (!token) {
+        throw new SessaoExpiradaError('Sua sessão expirou. Entre novamente para excluir o conteúdo.')
+    }
+
+    const recurso = tipo === 'JOGO' ? 'jogos' : 'eventos'
+    const resposta = await fetch(`${API_URL}/api/${recurso}/${encodeURIComponent(conteudoId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+    })
+
+    if (!resposta.ok) {
+        const corpo = await resposta.json().catch(() => null) as string | { mensagem?: string; message?: string } | null
+        const mensagem = typeof corpo === 'string'
+            ? corpo
+            : corpo?.mensagem ?? corpo?.message ?? `Não foi possível excluir o conteúdo (HTTP ${resposta.status}).`
+        if (resposta.status === 401) {
+            limparSessao()
+            throw new SessaoExpiradaError(mensagem)
+        }
+        throw new Error(mensagem)
+    }
 }

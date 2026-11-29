@@ -26,12 +26,11 @@ export default function App() {
       });
 
       const textoResultado: string = await resposta.text();
-      
-   
-      if (textoResultado.includes("Erro")) {
+
+      if (!resposta.ok) {
         mostrarNotificacao(textoResultado, "erro");
       } else {
-        mostrarNotificacao(textoResultado, "sucesso");
+        mostrarNotificacao(acao === 'login' ? 'Login realizado com sucesso!' : 'Cadastro realizado com sucesso!', "sucesso");
       }
 
     } catch (error) {

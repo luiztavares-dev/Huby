@@ -28,8 +28,19 @@ class JogosControllerTest {
     @Mock
     private UsuarioRepository usuarioRepository;
 
+    @Mock
+    private ExclusaoConteudoService exclusaoConteudoService;
+
     @InjectMocks
     private JogosController controller;
+
+    @Test
+    void excluirEncaminhaAutorizacaoDaSessao() {
+        var resposta = controller.excluir("jogo-1", "Bearer token-de-sessao");
+
+        assertEquals(HttpStatus.NO_CONTENT, resposta.getStatusCode());
+        verify(exclusaoConteudoService).excluirJogo("jogo-1", "Bearer token-de-sessao");
+    }
 
     @Test
     void publicarCriaJogoComCamposNormalizados() {

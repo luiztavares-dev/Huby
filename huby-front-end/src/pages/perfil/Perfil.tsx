@@ -1,8 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Cropper from 'react-easy-crop';
+import GameDetails, { type Game } from '../../components/gameDetails/GameDetails';
 import { Navbar } from '../../components/navbar/Navbar';
-import type { ConteudoApi } from '../../services/home';
+import { excluirConteudo, linkJogoValido, type ConteudoApi } from '../../services/home';
+import { limparSessao, obterUsuarioLocal, SessaoExpiradaError } from '../../services/sessao';
 import { enviarImagemParaCloudinary } from '../../services/uploads';
 import { buscarAtividadesPerfil, type AtividadesPerfilApi } from '../../services/usuarios';
 import './Perfil.css';
@@ -50,6 +52,8 @@ const textosVazios: Record<AbaPerfil, { titulo: string; descricao: string }> = {
   }
 };
 
+const plataformasValidas = new Set(['website', 'mobile', 'pc']);
+
 function formatarDataAtividade(iso?: string | null): string {
   if (!iso) return '';
   const data = new Date(`${iso.slice(0, 10)}T00:00:00`);
@@ -57,7 +61,48 @@ function formatarDataAtividade(iso?: string | null): string {
   return data.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function CartaoAtividade({ conteudo }: { conteudo: ConteudoApi }) {
+function paraGame(conteudo: ConteudoApi): Game {
+  return {
+    id: conteudo.id,
+    tipo: conteudo.tipo,
+    title: conteudo.titulo,
+    description: conteudo.descricao,
+    longDescription: conteudo.descricaoLonga,
+    developer: conteudo.desenvolvedor,
+    image: conteudo.imagem,
+    midias: conteudo.midias ?? [],
+    tags: conteudo.tags ?? [],
+    score: conteudo.nota ?? 0,
+    reviews: conteudo.avaliacoes ?? 0,
+    platforms: (conteudo.plataformas ?? []).filter(
+      (plataforma): plataforma is 'website' | 'mobile' | 'pc' => plataformasValidas.has(plataforma)
+    ),
+    preco: conteudo.preco ?? 0,
+    linkUrl: linkJogoValido(conteudo.linkUrl),
+    dataInicio: conteudo.dataInicio,
+    dataFim: conteudo.dataFim,
+    tema: conteudo.tema,
+    inscricoesInicio: conteudo.inscricoesInicio,
+    inscricoesFim: conteudo.inscricoesFim,
+    inscricoesAte: conteudo.inscricoesAte,
+    desenvolvimentoInicio: conteudo.desenvolvimentoInicio,
+    desenvolvimentoFim: conteudo.desenvolvimentoFim,
+    analiseInicio: conteudo.analiseInicio,
+    analiseFim: conteudo.analiseFim,
+    dataPremiacao: conteudo.dataPremiacao,
+    cronograma: conteudo.cronograma,
+    participantes: conteudo.participantes,
+    local: conteudo.local,
+    comentarios: conteudo.comentarios ?? []
+  };
+}
+
+function CartaoAtividade({ conteudo, onAbrir, onExcluir, excluindo }: {
+  conteudo: ConteudoApi;
+  onAbrir: () => void;
+  onExcluir?: () => void;
+  excluindo?: boolean;
+}) {
   const tipo = conteudo.tipo === 'GAME_JAM' ? 'Game jam' : conteudo.tipo === 'EVENTO' ? 'Evento' : 'Jogo';
   const data = conteudo.tipo === 'JOGO' ? conteudo.dataPublicacao : conteudo.dataInicio;
   const dataFormatada = formatarDataAtividade(data);
@@ -74,6 +119,30 @@ function CartaoAtividade({ conteudo }: { conteudo: ConteudoApi }) {
         <p>{conteudo.descricao || 'Sem descrição.'}</p>
         <small>{dataFormatada ? `${prefixoData} ${dataFormatada}` : tipo}</small>
       </div>
+      <button
+        type="button"
+        className="perfil-atividade-abrir"
+        onClick={onAbrir}
+        aria-label={`Abrir detalhes de ${conteudo.titulo}`}
+      />
+      {onExcluir && (
+        <button
+          type="button"
+          className="perfil-atividade-excluir"
+          onClick={(event) => {
+            event.stopPropagation();
+            onExcluir();
+          }}
+          disabled={excluindo}
+          aria-label={`Excluir ${conteudo.titulo}`}
+          title="Excluir conteúdo"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 7h16M9.5 7V4.8h5V7M6.5 7l.9 12.2a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7" />
+            <path d="M10.5 11v6M13.5 11v6" />
+          </svg>
+        </button>
+      )}
     </article>
   );
 }
@@ -118,6 +187,13 @@ export function Perfil() {
     dados: null,
     mensagem: ''
   });
+  const [conteudoSelecionado, setConteudoSelecionado] = useState<Game | null>(null);
+  const [conteudoParaExcluir, setConteudoParaExcluir] = useState<ConteudoApi | null>(null);
+  const [nomeExclusao, setNomeExclusao] = useState('');
+  const [erroExclusao, setErroExclusao] = useState('');
+  const [sessaoExpirada, setSessaoExpirada] = useState(false);
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
+  const nomeExclusaoRef = useRef<HTMLInputElement | null>(null);
 
   const [gavetaAberta, setGavetaAberta] = useState<boolean | null>(null);
   const [todosUsuarios, setTodosUsuarios] = useState<UsuarioData[]>([]);
@@ -131,12 +207,11 @@ export function Perfil() {
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
 
   useEffect(() => {
-    const dadosSalvos = localStorage.getItem('huby_user');
-    if (!dadosSalvos) {
+    const usuarioLocal = obterUsuarioLocal<UsuarioData>();
+    if (!usuarioLocal) {
       navigate('/login');
       return;
     }
-    const usuarioLocal = JSON.parse(dadosSalvos);
     setLoggedUser(usuarioLocal);
 
     fetch(`http://localhost:8080/api/perfil/${usuarioLocal.id}`)
@@ -188,6 +263,24 @@ export function Perfil() {
 
     return () => controller.abort();
   }, [perfilData?.id, tentativaAtividades]);
+
+  useEffect(() => {
+    if (conteudoParaExcluir) nomeExclusaoRef.current?.focus();
+  }, [conteudoParaExcluir]);
+
+  useEffect(() => {
+    if (!conteudoParaExcluir) return;
+    const aoTeclar = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !excluindoId) {
+        setConteudoParaExcluir(null);
+        setNomeExclusao('');
+        setErroExclusao('');
+        setSessaoExpirada(false);
+      }
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [conteudoParaExcluir, excluindoId]);
 
   useEffect(() => {
     if (gavetaAberta) {
@@ -290,6 +383,53 @@ export function Perfil() {
     if (atividades) return atividades[aba].length;
     return carregandoAtividades ? '…' : '—';
   };
+
+  const abrirConfirmacaoExclusao = (conteudo: ConteudoApi) => {
+    setConteudoParaExcluir(conteudo);
+    setNomeExclusao('');
+    setErroExclusao('');
+    setSessaoExpirada(false);
+  };
+
+  const fecharConfirmacaoExclusao = () => {
+    if (excluindoId) return;
+    setConteudoParaExcluir(null);
+    setNomeExclusao('');
+    setErroExclusao('');
+    setSessaoExpirada(false);
+  };
+
+  const confirmarExclusao = async () => {
+    const conteudo = conteudoParaExcluir;
+    if (!loggedUser || !conteudo || nomeExclusao.trim() !== conteudo.titulo.trim() || excluindoId) return;
+    if (conteudo.tipo !== 'JOGO' && conteudo.tipo !== 'EVENTO' && conteudo.tipo !== 'GAME_JAM') return;
+
+    setExcluindoId(conteudo.id);
+    setErroExclusao('');
+    setSessaoExpirada(false);
+    try {
+      await excluirConteudo({ conteudoId: conteudo.id, tipo: conteudo.tipo });
+      setConteudoParaExcluir(null);
+      setNomeExclusao('');
+      setConteudoSelecionado((atual) => atual?.id === conteudo.id ? null : atual);
+      setTentativaAtividades((atual) => atual + 1);
+    } catch (error) {
+      setSessaoExpirada(error instanceof SessaoExpiradaError);
+      setErroExclusao(error instanceof Error ? error.message : 'Não foi possível excluir o conteúdo.');
+    } finally {
+      setExcluindoId(null);
+    }
+  };
+
+  const entrarNovamente = () => {
+    limparSessao();
+    localStorage.removeItem('huby_user');
+    navigate('/login');
+  };
+
+  const nomeExclusaoConfere = Boolean(
+    conteudoParaExcluir && nomeExclusao.trim() === conteudoParaExcluir.titulo.trim()
+  );
 
   if (!loggedUser || !perfilData) return null;
 
@@ -653,9 +793,20 @@ export function Perfil() {
                 </div>
               ) : (
                 <div className="perfil-atividades-lista">
-                  {listaAtual.map((conteudo) => (
-                    <CartaoAtividade key={conteudo.id} conteudo={conteudo} />
-                  ))}
+                  {listaAtual.map((conteudo) => {
+                    const podeExcluir = Boolean(isOwner)
+                      && abaAtiva !== 'participados'
+                      && (conteudo.tipo === 'JOGO' || conteudo.tipo === 'EVENTO' || conteudo.tipo === 'GAME_JAM');
+                    return (
+                      <CartaoAtividade
+                        key={conteudo.id}
+                        conteudo={conteudo}
+                        onAbrir={() => setConteudoSelecionado(paraGame(conteudo))}
+                        onExcluir={podeExcluir ? () => abrirConfirmacaoExclusao(conteudo) : undefined}
+                        excluindo={excluindoId === conteudo.id}
+                      />
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -663,6 +814,62 @@ export function Perfil() {
         </div>
       </div>
     </div>
+
+    <GameDetails
+      game={conteudoSelecionado}
+      isOpen={conteudoSelecionado !== null}
+      onClose={() => setConteudoSelecionado(null)}
+    />
+
+    {conteudoParaExcluir && (
+      <div className="perfil-confirmacao-fundo" onClick={fecharConfirmacaoExclusao}>
+        <form
+          className="perfil-confirmacao"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="perfil-exclusao-titulo"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void confirmarExclusao();
+          }}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <h3 id="perfil-exclusao-titulo">Excluir {conteudoParaExcluir.titulo}?</h3>
+          <p id="perfil-exclusao-descricao">O conteúdo será removido permanentemente e essa ação não pode ser desfeita.</p>
+          <label htmlFor="perfil-exclusao-nome">
+            Digite o nome do {conteudoParaExcluir.tipo === 'JOGO' ? 'jogo' : 'evento'} para confirmar
+            <input
+              id="perfil-exclusao-nome"
+              ref={nomeExclusaoRef}
+              type="text"
+              value={nomeExclusao}
+              onChange={(event) => setNomeExclusao(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="perfil-exclusao-descricao"
+              disabled={excluindoId !== null}
+              required
+            />
+          </label>
+          {erroExclusao && <p className="perfil-confirmacao-erro" role="alert">{erroExclusao}</p>}
+          {sessaoExpirada && (
+            <button type="button" className="perfil-confirmacao-relogar" onClick={entrarNovamente}>
+              Entrar novamente
+            </button>
+          )}
+          <div className="perfil-confirmacao-acoes">
+            <button type="button" onClick={fecharConfirmacaoExclusao} disabled={excluindoId !== null}>Cancelar</button>
+            <button
+              type="submit"
+              className="is-perigo"
+              disabled={!nomeExclusaoConfere || sessaoExpirada || excluindoId !== null}
+            >
+              {excluindoId ? 'Excluindo…' : 'Excluir'}
+            </button>
+          </div>
+        </form>
+      </div>
+    )}
     </>
   );
 }

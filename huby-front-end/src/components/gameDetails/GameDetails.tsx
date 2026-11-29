@@ -405,6 +405,24 @@ export default function GameDetails({
     const comentarioRef = useRef<HTMLInputElement | null>(null)
     const videoRef = useRef<HTMLVideoElement | null>(null)
 
+    const current = game ?? lastGame
+    const midias = useMemo(() => (
+        current?.tipo === 'JOGO' && current.midias?.length
+            ? current.midias
+            : [{ tipo: 'image' as const, url: current?.image || '/imagem-polvojam.jpg' }]
+    ), [current])
+
+    useEffect(() => {
+        if (!isOpen || !current || midias.length < 2 || midias[midiaAtual]?.tipo !== 'image') return
+
+        const timer = window.setTimeout(() => {
+            setMidiaAtual((atual) => (atual + 1) % midias.length)
+            setPausado(true)
+        }, 5_000)
+
+        return () => window.clearTimeout(timer)
+    }, [current, isOpen, midiaAtual, midias])
+
     useEffect(() => {
         if (isOpen) {
             setGavetaAberta(true)
@@ -462,8 +480,6 @@ export default function GameDetails({
         return () => window.removeEventListener('keydown', aoTeclar)
     }, [isOpen, onClose])
 
-    const current = game ?? lastGame
-
     const avaliacoesVisiveis = useMemo(() => {
         const filtradas = filtroNota === null
             ? avaliacoes
@@ -488,9 +504,6 @@ export default function GameDetails({
 
     if (!current) return null
 
-    const midias = current.tipo === 'JOGO' && current.midias?.length
-        ? current.midias
-        : [{ tipo: 'image' as const, url: current.image || '/imagem-polvojam.jpg' }]
     const midia = midias[Math.min(midiaAtual, midias.length - 1)]
     const isJogo = current.tipo === 'JOGO'
     const ehEvento = current.tipo === 'GAME_JAM' || current.tipo === 'EVENTO'
@@ -734,12 +747,14 @@ export default function GameDetails({
                                         key={midia.url}
                                         ref={videoRef}
                                         src={midia.url}
+                                        autoPlay
+                                        muted
                                         controls
                                         playsInline
                                         preload="metadata"
                                         onPlay={() => setPausado(false)}
                                         onPause={() => setPausado(true)}
-                                        onEnded={() => setPausado(true)}
+                                        onEnded={() => selecionarMidia(midiaAtual + 1)}
                                     />
                                     <button
                                         type="button"

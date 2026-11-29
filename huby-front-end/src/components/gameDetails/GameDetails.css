@@ -168,7 +168,7 @@
 .game-details-midia-principal {
     position: relative;
     width: 100%;
-    height: clamp(200px, 36vh, 300px);
+    aspect-ratio: 16 / 9;
     overflow: hidden;
     background: #111;
 }
@@ -1126,10 +1126,6 @@
 @media (max-width: 600px) {
     .game-details {
         width: 100vw;
-    }
-
-    .game-details-midia-principal {
-        height: 210px;
     }
 
     .game-details-voltar {
