@@ -6,7 +6,15 @@ import { Navbar } from '../../components/navbar/Navbar';
 import { excluirConteudo, linkJogoValido, type ConteudoApi } from '../../services/home';
 import { limparSessao, obterUsuarioLocal, SessaoExpiradaError } from '../../services/sessao';
 import { enviarImagemParaCloudinary } from '../../services/uploads';
-import { buscarAtividadesPerfil, type AtividadesPerfilApi } from '../../services/usuarios';
+import { adicionarAoCarrinho } from '../../services/carrinho';
+import {
+  adicionarBiblioteca,
+  buscarAtividadesPerfil,
+  buscarBiblioteca,
+  buscarCompras,
+  removerBiblioteca,
+  type AtividadesPerfilApi
+} from '../../services/usuarios';
 import './Perfil.css';
 
 interface UsuarioData {
@@ -188,6 +196,10 @@ export function Perfil() {
     mensagem: ''
   });
   const [conteudoSelecionado, setConteudoSelecionado] = useState<Game | null>(null);
+  const [bibliotecaIds, setBibliotecaIds] = useState<Set<string>>(() => new Set());
+  const [comprasIds, setComprasIds] = useState<Set<string>>(() => new Set());
+  const [acaoPendente, setAcaoPendente] = useState<{ id: string; tipo: 'salvar' | 'comprar' } | null>(null);
+  const [avisoJogo, setAvisoJogo] = useState<string | null>(null);
   const [conteudoParaExcluir, setConteudoParaExcluir] = useState<ConteudoApi | null>(null);
   const [nomeExclusao, setNomeExclusao] = useState('');
   const [erroExclusao, setErroExclusao] = useState('');
@@ -224,6 +236,25 @@ export function Perfil() {
       })
       .catch((err) => console.error(err));
   }, [navigate]);
+
+  useEffect(() => {
+    const usuarioId = loggedUser?.id;
+    if (!usuarioId) return;
+
+    const controller = new AbortController();
+    Promise.all([
+      buscarBiblioteca(usuarioId, controller.signal),
+      buscarCompras(usuarioId, controller.signal)
+    ])
+      .then(([salvos, comprados]) => {
+        if (controller.signal.aborted) return;
+        setBibliotecaIds(new Set(salvos));
+        setComprasIds(new Set(comprados));
+      })
+      .catch(() => undefined);
+
+    return () => controller.abort();
+  }, [loggedUser?.id]);
 
   useEffect(() => {
     if (!loggedUser) return;
@@ -430,6 +461,58 @@ export function Perfil() {
   const nomeExclusaoConfere = Boolean(
     conteudoParaExcluir && nomeExclusao.trim() === conteudoParaExcluir.titulo.trim()
   );
+
+  const salvarJogo = async (game: Game) => {
+    if (!loggedUser?.id) {
+      navigate('/login');
+      return;
+    }
+    if (acaoPendente) return;
+
+    const removendo = bibliotecaIds.has(game.id);
+    setAcaoPendente({ id: game.id, tipo: 'salvar' });
+    setAvisoJogo(null);
+
+    try {
+      if (removendo) {
+        await removerBiblioteca(loggedUser.id, game.id);
+        setBibliotecaIds((atual) => {
+          const proximo = new Set(atual);
+          proximo.delete(game.id);
+          return proximo;
+        });
+        setAvisoJogo(`${game.title} foi removido da biblioteca.`);
+      } else {
+        await adicionarBiblioteca(loggedUser.id, game.id);
+        setBibliotecaIds((atual) => new Set(atual).add(game.id));
+        setAvisoJogo(`${game.title} foi salvo na biblioteca.`);
+      }
+    } catch (error) {
+      setAvisoJogo(error instanceof Error ? error.message : 'Não foi possível atualizar a biblioteca.');
+    } finally {
+      setAcaoPendente(null);
+    }
+  };
+
+  const comprarJogoPerfil = async (game: Game) => {
+    if (!loggedUser?.id) {
+      navigate('/login');
+      return;
+    }
+    if (acaoPendente || (game.preco ?? 0) <= 0 || comprasIds.has(game.id)) return;
+
+    setAcaoPendente({ id: game.id, tipo: 'comprar' });
+    setAvisoJogo(null);
+
+    try {
+      await adicionarAoCarrinho(loggedUser.id, game.id);
+      setAvisoJogo(`${game.title} foi adicionado ao seu carrinho.`);
+    } catch (error) {
+      setAvisoJogo(error instanceof Error ? error.message : 'Não foi possível adicionar o jogo ao carrinho.');
+    } finally {
+      setAcaoPendente(null);
+    }
+  };
 
   if (!loggedUser || !perfilData) return null;
 
@@ -801,7 +884,10 @@ export function Perfil() {
                       <CartaoAtividade
                         key={conteudo.id}
                         conteudo={conteudo}
-                        onAbrir={() => setConteudoSelecionado(paraGame(conteudo))}
+                        onAbrir={() => {
+                          setAvisoJogo(null);
+                          setConteudoSelecionado(paraGame(conteudo));
+                        }}
                         onExcluir={podeExcluir ? () => abrirConfirmacaoExclusao(conteudo) : undefined}
                         excluindo={excluindoId === conteudo.id}
                       />
@@ -818,7 +904,16 @@ export function Perfil() {
     <GameDetails
       game={conteudoSelecionado}
       isOpen={conteudoSelecionado !== null}
-      onClose={() => setConteudoSelecionado(null)}
+      onClose={() => {
+        setConteudoSelecionado(null);
+        setAvisoJogo(null);
+      }}
+      isSaved={conteudoSelecionado ? bibliotecaIds.has(conteudoSelecionado.id) : false}
+      isPurchased={conteudoSelecionado ? comprasIds.has(conteudoSelecionado.id) : false}
+      actionPending={conteudoSelecionado && acaoPendente?.id === conteudoSelecionado.id ? acaoPendente.tipo : null}
+      notice={avisoJogo}
+      onSave={salvarJogo}
+      onBuy={comprarJogoPerfil}
     />
 
     {conteudoParaExcluir && (

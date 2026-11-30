@@ -84,6 +84,7 @@ public class Conteudo {
     private List<EtapaCronograma> cronograma = new ArrayList<>();
     private List<String> regras = new ArrayList<>();
     private List<ComentarioConteudo> comentarios = new ArrayList<>();
+    private List<AvaliacaoConteudo> avaliacoesConteudo = new ArrayList<>();
     private List<String> equipes = new ArrayList<>();
     private Integer equipesInscritas = 0;
 
@@ -219,6 +220,11 @@ public class Conteudo {
 
     public List<ComentarioConteudo> getComentarios() { return comentarios; }
     public void setComentarios(List<ComentarioConteudo> comentarios) { this.comentarios = comentarios; }
+
+    public List<AvaliacaoConteudo> getAvaliacoesConteudo() { return avaliacoesConteudo; }
+    public void setAvaliacoesConteudo(List<AvaliacaoConteudo> avaliacoesConteudo) {
+        this.avaliacoesConteudo = avaliacoesConteudo;
+    }
 
     public List<String> getEquipes() { return equipes; }
     public void setEquipes(List<String> equipes) { this.equipes = equipes; }

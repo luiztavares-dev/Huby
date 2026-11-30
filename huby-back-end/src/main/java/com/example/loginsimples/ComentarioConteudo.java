@@ -10,16 +10,27 @@ import java.util.List;
 public class ComentarioConteudo {
 
     private String id = "";
+    private String autorId = "";
     private String autor = "";
     private String handle = "";
     private String avatar = "";
     private String texto = "";
     private Integer curtidas = 0;
 
+    /**
+     * Curtidas de dados antigos (sem lista de usuários). A curtida do usuário
+     * atual é somada a esta base para não zerar contadores do seed.
+     */
+    private Integer curtidasBase = 0;
+    private Boolean editado = false;
+
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate criadoEm;
 
     private List<ComentarioConteudo> respostas = new ArrayList<>();
+
+    /** Usuários que curtiram o comentário; usados para alternar a curtida. */
+    private List<String> curtidoPor = new ArrayList<>();
 
     public ComentarioConteudo() {
     }
@@ -39,6 +50,9 @@ public class ComentarioConteudo {
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
 
+    public String getAutorId() { return autorId; }
+    public void setAutorId(String autorId) { this.autorId = autorId; }
+
     public String getAutor() { return autor; }
     public void setAutor(String autor) { this.autor = autor; }
 
@@ -53,6 +67,15 @@ public class ComentarioConteudo {
 
     public Integer getCurtidas() { return curtidas; }
     public void setCurtidas(Integer curtidas) { this.curtidas = curtidas; }
+
+    public Integer getCurtidasBase() { return curtidasBase; }
+    public void setCurtidasBase(Integer curtidasBase) { this.curtidasBase = curtidasBase; }
+
+    public Boolean getEditado() { return editado; }
+    public void setEditado(Boolean editado) { this.editado = editado; }
+
+    public List<String> getCurtidoPor() { return curtidoPor; }
+    public void setCurtidoPor(List<String> curtidoPor) { this.curtidoPor = curtidoPor; }
 
     public LocalDate getCriadoEm() { return criadoEm; }
     public void setCriadoEm(LocalDate criadoEm) { this.criadoEm = criadoEm; }

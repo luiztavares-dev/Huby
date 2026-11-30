@@ -1,0 +1,204 @@
+.eventos-painel-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background-color: transparent;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.eventos-painel-overlay.is-open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.eventos-painel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 120;
+    width: 470px;
+    max-width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    padding: 28px 28px 56px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background-color: #0e0e0e;
+    color: var(--white);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.32s ease, visibility 0s linear 0.32s;
+    scrollbar-width: thin;
+    scrollbar-color: var(--pink) #1e1e1e;
+}
+
+.eventos-painel.is-open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.32s ease;
+}
+
+.eventos-painel::-webkit-scrollbar {
+    width: 6px;
+}
+
+.eventos-painel::-webkit-scrollbar-track {
+    background: #1e1e1e;
+}
+
+.eventos-painel::-webkit-scrollbar-thumb {
+    background: var(--pink);
+    border-radius: 999px;
+}
+
+.eventos-painel-voltar {
+    position: fixed;
+    top: 50%;
+    right: 453px;
+    z-index: 121;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+    border: 1px solid #2e2e2e;
+    border-radius: 50%;
+    background-color: #0b0b0b;
+    color: var(--white);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-50%);
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s, background 0.2s ease;
+}
+
+.eventos-painel-voltar.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.25s ease, background 0.2s ease;
+}
+
+.eventos-painel-voltar:hover {
+    background-color: var(--pink);
+}
+
+.eventos-painel-voltar svg {
+    width: 100%;
+    height: 100%;
+}
+
+.eventos-painel-cabecalho {
+    margin-bottom: 20px;
+}
+
+.eventos-painel-cabecalho h2 {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 800;
+    line-height: 1.18;
+    text-transform: uppercase;
+}
+
+.eventos-painel-secao {
+    margin-top: 18px;
+}
+
+.eventos-painel-secao h3 {
+    margin: 0 0 10px;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.eventos-painel-opcoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.eventos-painel-chip {
+    min-height: 31px;
+    padding: 6px 13px;
+    border: 1px solid var(--pink);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--white);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.eventos-painel-chip:hover,
+.eventos-painel-chip.is-selecionado {
+    background-color: var(--pink);
+}
+
+.eventos-painel-vazio {
+    margin: 0;
+    color: var(--text2);
+    font-size: 0.72rem;
+}
+
+.eventos-painel-acoes {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 28px;
+}
+
+.eventos-painel-acoes button {
+    min-height: 32px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    color: var(--white);
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.eventos-painel-cancelar {
+    background-color: var(--gray3);
+}
+
+.eventos-painel-aplicar {
+    background-color: var(--pink);
+}
+
+.eventos-painel-acoes .eventos-painel-limpar {
+    margin-left: auto;
+    background: transparent;
+    color: var(--text2);
+}
+
+.eventos-painel button:focus-visible {
+    outline: 2px solid var(--white);
+    outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+    .eventos-painel {
+        width: 100vw;
+        padding-right: 18px;
+        padding-left: 18px;
+    }
+
+    .eventos-painel-voltar {
+        right: 10px;
+    }
+
+    .eventos-painel-acoes {
+        gap: 8px;
+    }
+
+    .eventos-painel-acoes button {
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+}

@@ -76,9 +76,28 @@ function MiniAvatar({ avatar, nome }: { avatar?: string | null; nome: string }) 
     )
 }
 
-export function EquipesInscritas() {
-    const { id } = useParams<{ id: string }>()
+export function EquipesInscritas({
+    eventoId,
+    onVoltar,
+    onAbrirInscricao
+}: {
+    eventoId?: string
+    onVoltar?: () => void
+    onAbrirInscricao?: () => void
+} = {}) {
+    const { id: idRota } = useParams<{ id: string }>()
+    const id = eventoId ?? idRota
     const navigate = useNavigate()
+
+    const voltar = () => {
+        if (onVoltar) onVoltar()
+        else navigate('/eventos')
+    }
+
+    const abrirInscricao = () => {
+        if (onAbrirInscricao) onAbrirInscricao()
+        else navigate(`/eventos/${id ?? ''}/inscricao`)
+    }
 
     const [evento, setEvento] = useState<EventoApi | null>(null)
     const [equipes, setEquipes] = useState<EquipeApi[]>([])
@@ -272,8 +291,8 @@ export function EquipesInscritas() {
                     <button type="button" onClick={() => setTentativa((valor) => valor + 1)}>
                         Tentar novamente
                     </button>
-                    <button type="button" className="is-secundaria" onClick={() => navigate('/eventos')}>
-                        Voltar aos eventos
+                    <button type="button" className="is-secundaria" onClick={voltar}>
+                        {onVoltar ? 'Voltar ao evento' : 'Voltar aos eventos'}
                     </button>
                 </div>
             </main>
@@ -288,8 +307,8 @@ export function EquipesInscritas() {
                 <button
                     type="button"
                     className="equipes-voltar"
-                    onClick={() => navigate('/eventos')}
-                    aria-label="Voltar aos eventos"
+                    onClick={voltar}
+                    aria-label={onVoltar ? 'Voltar aos detalhes do evento' : 'Voltar aos eventos'}
                 >
                     ‹
                 </button>
@@ -323,7 +342,7 @@ export function EquipesInscritas() {
                     <button
                         type="button"
                         disabled={!inscricoesEventoAbertas}
-                        onClick={() => navigate(`/eventos/${evento.id}/inscricao`)}
+                        onClick={abrirInscricao}
                     >
                         {inscricoesEventoAbertas ? 'Inscrever equipe' : 'Inscrições encerradas'}
                     </button>

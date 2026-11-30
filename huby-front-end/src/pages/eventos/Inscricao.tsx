@@ -95,9 +95,23 @@ function AvatarNeutro({ className = '' }: { className?: string }) {
     )
 }
 
-export function InscricaoEvento() {
-    const { id } = useParams<{ id: string }>()
+export function InscricaoEvento({
+    eventoId,
+    onVoltar,
+    onAbrirEquipes
+}: {
+    eventoId?: string
+    onVoltar?: () => void
+    onAbrirEquipes?: () => void
+} = {}) {
+    const { id: idRota } = useParams<{ id: string }>()
+    const id = eventoId ?? idRota
     const navigate = useNavigate()
+
+    const voltar = () => {
+        if (onVoltar) onVoltar()
+        else navigate('/eventos')
+    }
 
     const [evento, setEvento] = useState<EventoApi | null>(null)
     const [funcoes, setFuncoes] = useState<FuncaoApi[]>([])
@@ -364,7 +378,7 @@ export function InscricaoEvento() {
                 <div className="inscricao-estado" role="alert">
                     <p>{erroCarga ?? 'Evento não encontrado.'}</p>
                     <button type="button" onClick={() => setTentativa((valor) => valor + 1)}>Tentar novamente</button>
-                    <button type="button" className="is-secundaria" onClick={() => navigate('/eventos')}>Voltar aos eventos</button>
+                    <button type="button" className="is-secundaria" onClick={voltar}>{onVoltar ? 'Voltar ao evento' : 'Voltar aos eventos'}</button>
                 </div>
             </main>
         )
@@ -378,7 +392,7 @@ export function InscricaoEvento() {
         return (
             <main className="inscricao">
                 <header className="inscricao-topo">
-                    <button type="button" className="inscricao-voltar" onClick={() => navigate('/eventos')} aria-label="Voltar">‹</button>
+                    <button type="button" className="inscricao-voltar" onClick={voltar} aria-label="Voltar">‹</button>
                     <span>Inscrição Evento</span>
                 </header>
 
@@ -445,7 +459,10 @@ export function InscricaoEvento() {
                         </p>
                     )}
 
-                    <button type="button" onClick={() => navigate('/eventos')}>Voltar para eventos</button>
+                    <button type="button" onClick={voltar}>{onVoltar ? 'Voltar ao evento' : 'Voltar para eventos'}</button>
+                    {onAbrirEquipes && (
+                        <button type="button" onClick={onAbrirEquipes}>Ver equipes inscritas</button>
+                    )}
                 </section>
             </main>
         )
@@ -457,7 +474,7 @@ export function InscricaoEvento() {
     return (
         <main className="inscricao">
             <header className="inscricao-topo">
-                <button type="button" className="inscricao-voltar" onClick={() => navigate(-1)} aria-label="Voltar">‹</button>
+                <button type="button" className="inscricao-voltar" onClick={voltar} aria-label="Voltar">‹</button>
                 <span>Inscrição Evento</span>
             </header>
 

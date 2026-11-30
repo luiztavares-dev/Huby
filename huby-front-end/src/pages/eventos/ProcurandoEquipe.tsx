@@ -83,9 +83,28 @@ function IconeEnviar() {
     )
 }
 
-export function ProcurandoEquipe() {
-    const { id } = useParams<{ id: string }>()
+export function ProcurandoEquipe({
+    eventoId,
+    onVoltar,
+    onAbrirInscricao
+}: {
+    eventoId?: string
+    onVoltar?: () => void
+    onAbrirInscricao?: () => void
+} = {}) {
+    const { id: idRota } = useParams<{ id: string }>()
+    const id = eventoId ?? idRota
     const navigate = useNavigate()
+
+    const voltar = () => {
+        if (onVoltar) onVoltar()
+        else navigate('/eventos')
+    }
+
+    const abrirInscricao = () => {
+        if (onAbrirInscricao) onAbrirInscricao()
+        else navigate(`/eventos/${id ?? ''}/inscricao`)
+    }
 
     const [evento, setEvento] = useState<EventoApi | null>(null)
     const [perfis, setPerfis] = useState<PerfilProcurandoEquipeApi[]>([])
@@ -341,7 +360,7 @@ export function ProcurandoEquipe() {
                 <div className="procurando-estado" role="alert">
                     <p>{erroCarga ?? 'Evento não encontrado.'}</p>
                     <button type="button" onClick={() => setTentativa((valor) => valor + 1)}>Tentar novamente</button>
-                    <button type="button" className="is-secundaria" onClick={() => navigate('/eventos')}>Voltar aos eventos</button>
+                    <button type="button" className="is-secundaria" onClick={voltar}>{onVoltar ? 'Voltar ao evento' : 'Voltar aos eventos'}</button>
                 </div>
             </main>
         )
@@ -350,7 +369,7 @@ export function ProcurandoEquipe() {
     return (
         <main className="procurando-equipe">
             <header className="procurando-topo">
-                <button type="button" className="procurando-voltar" onClick={() => navigate('/eventos')} aria-label="Voltar aos eventos">
+                <button type="button" className="procurando-voltar" onClick={voltar} aria-label={onVoltar ? 'Voltar aos detalhes do evento' : 'Voltar aos eventos'}>
                     ‹
                 </button>
                 <span>Procurando equipe</span>
@@ -367,7 +386,7 @@ export function ProcurandoEquipe() {
             {!comum ? (
                 <div className="procurando-estado">
                     <p>Esta game jam utiliza {rotuloModelo(modelo).toLowerCase()}, por isso não possui lista de procura por equipe.</p>
-                    <button type="button" onClick={() => navigate(`/eventos/${evento.id}/inscricao`)}>Inscrever no evento</button>
+                    <button type="button" onClick={abrirInscricao}>Inscrever no evento</button>
                 </div>
             ) : (
                 <>
@@ -397,7 +416,7 @@ export function ProcurandoEquipe() {
                         {!!usuario.id && !jaInscrito && periodoAberto && !equipeElegivel && (
                             <div className="procurando-orientacao">
                                 <p>Para enviar pedidos, você precisa liderar uma equipe aberta para encontrar integrantes.</p>
-                                <button type="button" onClick={() => navigate(`/eventos/${evento.id}/inscricao`)}>
+                                <button type="button" onClick={abrirInscricao}>
                                     Inscrever equipe
                                 </button>
                             </div>

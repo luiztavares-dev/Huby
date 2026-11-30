@@ -31,6 +31,8 @@ public interface ConteudoRepository extends MongoRepository<Conteudo, String> {
 
     List<Conteudo> findByTipoInOrderByDataInicioAsc(List<TipoConteudo> tipos);
 
+    List<Conteudo> findByTipoInOrderByDataInicioDesc(List<TipoConteudo> tipos);
+
     List<Conteudo> findByTipoOrderByDataInicioAsc(TipoConteudo tipo);
 
     List<Conteudo> findByTipoOrderByDataInicioDesc(TipoConteudo tipo);

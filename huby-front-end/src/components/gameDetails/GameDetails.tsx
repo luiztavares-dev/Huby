@@ -2,7 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import type { MidiaJogoApi } from '../../services/home'
-import type { ComentarioApi, TipoConteudo } from '../../types/conteudo'
+import {
+    criarAvaliacao as criarAvaliacaoApi,
+    criarComentario as criarComentarioApi,
+    curtirComentario as curtirComentarioApi,
+    denunciarAvaliacao as denunciarAvaliacaoApi,
+    editarAvaliacao as editarAvaliacaoApi,
+    editarComentario as editarComentarioApi,
+    excluirAvaliacao as excluirAvaliacaoApi,
+    excluirComentario as excluirComentarioApi,
+    votarAvaliacao as votarAvaliacaoApi,
+    buscarAvaliacoes,
+    buscarComentarios as buscarComentariosApi
+} from '../../services/interacoes'
+import { obterUsuarioLocal, usuarioLogado } from '../../services/sessao'
+import type { AvaliacaoConteudoApi, ComentarioApi, TipoConteudo } from '../../types/conteudo'
 import { formatarDataHoraEvento, temaRevelado } from '../../utils/fasesEvento'
 import { formatarParticipantes, formatarPeriodo } from '../../utils/formato'
 import './GameDetails.css'
@@ -57,6 +71,16 @@ type Avaliacao = {
     criadoEm: string
     voto: Voto | null
     minha: boolean
+    satirica: boolean
+    denuncias: number
+    denunciada: boolean
+}
+
+type UsuarioInteracao = {
+    id: string
+    nome: string
+    handle: string
+    avatar: string
 }
 
 const downloadLabels: Record<DownloadPlatform, string> = {
@@ -101,12 +125,6 @@ const horaCurta = (iso?: string | null) => {
     return data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 
-const clonarComentarios = (lista?: ComentarioApi[] | null): ComentarioApi[] =>
-    (lista ?? []).map((comentario) => ({
-        ...comentario,
-        respostas: clonarComentarios(comentario.respostas)
-    }))
-
 const atualizarComentario = (
     lista: ComentarioApi[],
     id: string,
@@ -124,6 +142,51 @@ const atualizarComentario = (
 
         return comentario
     })
+
+const removerComentario = (lista: ComentarioApi[], id: string): ComentarioApi[] =>
+    lista
+        .filter((comentario) => comentario.id !== id)
+        .map((comentario) => (
+            comentario.respostas?.length
+                ? { ...comentario, respostas: removerComentario(comentario.respostas, id) }
+                : comentario
+        ))
+
+const normalizarComentario = (comentario: ComentarioApi): ComentarioApi => ({
+    ...comentario,
+    avatar: comentario.avatar || '/icon-perfil.png',
+    curtidas: comentario.curtidas ?? 0,
+    respostas: (comentario.respostas ?? []).map(normalizarComentario)
+})
+
+const paraAvaliacao = (
+    item: AvaliacaoConteudoApi,
+    usuarioId: string,
+    denunciada = false
+): Avaliacao => {
+    const votosCima = item.votosCima ?? []
+    const votosBaixo = item.votosBaixo ?? []
+    const denunciantes = item.denunciantes ?? []
+    const voto: Voto | null = votosCima.includes(usuarioId)
+        ? 'cima'
+        : votosBaixo.includes(usuarioId) ? 'baixo' : null
+
+    return {
+        id: item.id,
+        autor: item.autor,
+        handle: item.handle,
+        avatar: item.avatar || '/icon-perfil.png',
+        nota: item.nota,
+        texto: item.texto,
+        curtidas: item.curtidas ?? votosCima.length,
+        criadoEm: item.criadoEm ?? '',
+        voto,
+        minha: Boolean(item.autorId) && item.autorId === usuarioId,
+        satirica: Boolean(item.satirica),
+        denuncias: denunciantes.length,
+        denunciada: denunciada || denunciantes.includes(usuarioId)
+    }
+}
 
 function IconeAvancar() {
     return (
@@ -149,21 +212,37 @@ function IconeSetaBaixo() {
     )
 }
 
-function IconePolegar({ baixo }: { baixo?: boolean }) {
-    return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            {baixo
-                ? <path d="M7 14V4.5M7 14l-2.5 1.2a1.6 1.6 0 0 0-.9 1.4V19a2 2 0 0 0 2 2h9.9a2 2 0 0 0 2-1.6l.9-4.5a2 2 0 0 0-2-2.4H13V7.5A1.5 1.5 0 0 0 11.5 6H11L7 14z" />
-                : <path d="M17 10v9.5M17 10l2.5-1.2a1.6 1.6 0 0 0 .9-1.4V5a2 2 0 0 0-2-2h-9.9a2 2 0 0 0-2 1.6L5.6 9.1a2 2 0 0 0 2 2.4H11v4.4a1.5 1.5 0 0 0 1.5 1.5h.5L17 10z" />}
-        </svg>
-    )
-}
-
 function IconeLixeira() {
     return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 7h16M9.5 7V4.8h5V7M6.5 7l.9 12.2a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7" />
             <path d="M10.5 11v6M13.5 11v6" />
+        </svg>
+    )
+}
+
+function IconeLapis() {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 20h4.2L19.4 8.8a2 2 0 0 0 0-2.8l-1.4-1.4a2 2 0 0 0-2.8 0L4 15.8V20z" />
+            <path d="M14.5 6.5l3 3" />
+        </svg>
+    )
+}
+
+function IconeMeme() {
+    return (
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12,17q1.65,0 2.83-1.18T16,13H8q0,1.65 1.18,2.82T12,17ZM7,9h4q0-0.83-0.59-1.41T9,7Q8.18,7 7.59,7.59T7,9Zm6,0h4q0-0.83-0.59-1.41T15,7T13.59,7.59T13,9ZM12,22q-1.88,0-3.51-0.71T5.64,19.36T3.71,16.51T3,13V2H21V13q0,1.88-0.71,3.51t-1.93,2.85t-2.85,1.93T12,22Zm0-2q2.9,0 4.95-2.05T19,13V4H5v9q0,2.9 2.05,4.95T12,20Zm0-8Z" />
+        </svg>
+    )
+}
+
+function IconeBandeira() {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 21V4" />
+            <path d="M6 5h11l-1.6 3.5L17 12H6" />
         </svg>
     )
 }
@@ -261,13 +340,20 @@ function Estrelas({ nota }: { nota: number }) {
 }
 
 type AcoesComentario = {
-    curtidos: Set<string>
+    usuarioId: string
     curtir: (id: string) => void
     respostaAberta: string | null
     alternarResposta: (id: string) => void
     respostas: Record<string, string>
     definirResposta: (id: string, texto: string) => void
     enviarResposta: (id: string) => void
+    editandoId: string | null
+    textoEdicao: string
+    iniciarEdicao: (comentario: ComentarioApi) => void
+    definirEdicao: (texto: string) => void
+    salvarEdicao: (id: string) => void
+    cancelarEdicao: () => void
+    excluir: (id: string) => void
 }
 
 function ComentarioItem({ comentario, nivel, acoes }: {
@@ -275,8 +361,10 @@ function ComentarioItem({ comentario, nivel, acoes }: {
     nivel: number
     acoes: AcoesComentario
 }) {
-    const curtido = acoes.curtidos.has(comentario.id)
+    const curtido = Boolean(comentario.curtidoPor?.includes(acoes.usuarioId))
     const respondendo = acoes.respostaAberta === comentario.id
+    const editando = acoes.editandoId === comentario.id
+    const meu = Boolean(comentario.autorId) && comentario.autorId === acoes.usuarioId
     const textoResposta = acoes.respostas[comentario.id] ?? ''
 
     return (
@@ -290,12 +378,32 @@ function ComentarioItem({ comentario, nivel, acoes }: {
             <div className="game-details-comentario-corpo">
                 <div className="game-details-comentario-topo">
                     <strong>{comentario.autor}</strong>
+                    {comentario.editado && <span className="game-details-comentario-editado">editado</span>}
                 </div>
                 {comentario.criadoEm && (
                     <span className="game-details-comentario-data">{dataCurta(comentario.criadoEm)}</span>
                 )}
 
-                <p className="game-details-comentario-texto">{comentario.texto}</p>
+                {editando ? (
+                    <form
+                        className="game-details-resposta-form"
+                        onSubmit={(event: FormEvent) => {
+                            event.preventDefault()
+                            acoes.salvarEdicao(comentario.id)
+                        }}
+                    >
+                        <input
+                            type="text"
+                            value={acoes.textoEdicao}
+                            onChange={(event) => acoes.definirEdicao(event.target.value)}
+                            aria-label={`Editar comentário de ${comentario.autor}`}
+                        />
+                        <button type="button" onClick={acoes.cancelarEdicao}>Cancelar</button>
+                        <button type="submit" disabled={!acoes.textoEdicao.trim()}>Salvar</button>
+                    </form>
+                ) : (
+                    <p className="game-details-comentario-texto">{comentario.texto}</p>
+                )}
 
                 <div className="game-details-comentario-acoes">
                     <button
@@ -312,6 +420,17 @@ function ComentarioItem({ comentario, nivel, acoes }: {
                         <IconeResponder />
                         Responder
                     </button>
+                    {meu && !editando && (
+                        <>
+                            <button type="button" onClick={() => acoes.iniciarEdicao(comentario)}>
+                                Editar
+                            </button>
+                            <button type="button" onClick={() => acoes.excluir(comentario.id)}>
+                                <IconeLixeira />
+                                Excluir
+                            </button>
+                        </>
+                    )}
                 </div>
 
                 {respondendo && (
@@ -390,13 +509,42 @@ export default function GameDetails({
     const [editorAvaliacao, setEditorAvaliacao] = useState(false)
     const [notaRascunho, setNotaRascunho] = useState(5)
     const [textoAvaliacao, setTextoAvaliacao] = useState('')
+    const [satirica, setSatirica] = useState(false)
+    const [enviandoAvaliacao, setEnviandoAvaliacao] = useState(false)
+
+    const [editandoAvaliacao, setEditandoAvaliacao] = useState<string | null>(null)
+    const [notaEdicao, setNotaEdicao] = useState(5)
+    const [textoEdicaoAvaliacao, setTextoEdicaoAvaliacao] = useState('')
+    const [satiricaEdicao, setSatiricaEdicao] = useState(false)
+    const [salvandoAvaliacao, setSalvandoAvaliacao] = useState(false)
 
     const [comentarios, setComentarios] = useState<ComentarioApi[]>([])
     const [editorComentario, setEditorComentario] = useState(false)
     const [novoComentario, setNovoComentario] = useState('')
-    const [curtidos, setCurtidos] = useState<Set<string>>(() => new Set())
     const [respostaAberta, setRespostaAberta] = useState<string | null>(null)
     const [respostas, setRespostas] = useState<Record<string, string>>({})
+    const [editandoComentario, setEditandoComentario] = useState<string | null>(null)
+    const [textoEdicao, setTextoEdicao] = useState('')
+    const [erroInteracao, setErroInteracao] = useState<string | null>(null)
+
+    const [usuario] = useState<UsuarioInteracao>(() => {
+        const local = obterUsuarioLocal<{
+            id?: string
+            nomeExibicao?: string
+            username?: string
+            login?: string
+            avatarUrl?: string
+        }>()
+        const logado = usuarioLogado()
+        const username = (local?.username || local?.login || logado.username || '').replace(/^[@#]+/, '').trim()
+
+        return {
+            id: logado.id || local?.id || '',
+            nome: (local?.nomeExibicao ?? '').trim() || username || 'Você',
+            handle: username ? `@${username}` : '@voce',
+            avatar: (local?.avatarUrl ?? '').trim() || '/icon-perfil.png'
+        }
+    })
 
     const timers = useRef<number[]>([])
     const fecharRef = useRef<HTMLButtonElement | null>(null)
@@ -448,15 +596,60 @@ export default function GameDetails({
         setEditorAvaliacao(false)
         setNotaRascunho(5)
         setTextoAvaliacao('')
-        setComentarios(clonarComentarios(game.comentarios))
+        setSatirica(false)
+        setEditandoAvaliacao(null)
+        setNotaEdicao(5)
+        setTextoEdicaoAvaliacao('')
+        setSatiricaEdicao(false)
+        setComentarios((game.comentarios ?? []).map(normalizarComentario))
         setEditorComentario(false)
         setNovoComentario('')
-        setCurtidos(new Set())
         setRespostaAberta(null)
         setRespostas({})
+        setEditandoComentario(null)
+        setTextoEdicao('')
+        setErroInteracao(null)
 
         timers.current.forEach(clearTimeout)
         timers.current = []
+    }, [game])
+
+    useEffect(() => {
+        if (!game || game.tipo !== 'JOGO') return
+
+        const controller = new AbortController()
+
+        buscarAvaliacoes(game.id, controller.signal)
+            .then((lista) => {
+                if (!controller.signal.aborted) {
+                    setAvaliacoes(lista.map((item) => paraAvaliacao(item, usuario.id)))
+                }
+            })
+            .catch((error: unknown) => {
+                if (controller.signal.aborted) return
+                setErroInteracao(error instanceof Error ? error.message : 'Não foi possível carregar as avaliações.')
+            })
+
+        return () => controller.abort()
+    }, [game, usuario.id])
+
+    useEffect(() => {
+        if (!game) return
+
+        const controller = new AbortController()
+
+        buscarComentariosApi(game.id, controller.signal)
+            .then((lista) => {
+                if (!controller.signal.aborted) {
+                    setComentarios(lista.map(normalizarComentario))
+                }
+            })
+            .catch((error: unknown) => {
+                if (controller.signal.aborted) return
+                setErroInteracao(error instanceof Error ? error.message : 'Não foi possível carregar os comentários.')
+            })
+
+        return () => controller.abort()
     }, [game])
 
     useEffect(() => () => timers.current.forEach(clearTimeout), [])
@@ -509,6 +702,8 @@ export default function GameDetails({
     const ehEvento = current.tipo === 'GAME_JAM' || current.tipo === 'EVENTO'
     const temaLiberado = ehEvento && temaRevelado(current)
     const preco = Math.max(0, current.preco ?? 0)
+    const jogoPago = isJogo && preco > 0
+    const acessoLiberado = !jogoPago || isPurchased
     const participantes = formatarParticipantes(current.participantes)
 
     const selecionarMidia = (indice: number) => {
@@ -539,7 +734,7 @@ export default function GameDetails({
     }
 
     const startDownload = (platform: DownloadPlatform) => {
-        if (!isAvailable(platform) || downloads[platform] === 'downloading') return
+        if (!acessoLiberado || !isAvailable(platform) || downloads[platform] === 'downloading') return
 
         setDownloads((prev) => ({ ...prev, [platform]: 'downloading' }))
         setLastDownload(platform)
@@ -552,7 +747,7 @@ export default function GameDetails({
     }
 
     const togglePlay = () => {
-        if (!current.platforms.includes('website')) return
+        if (!acessoLiberado || !current.platforms.includes('website')) return
 
         if (current.linkUrl) {
             window.open(current.linkUrl, '_blank', 'noopener,noreferrer')
@@ -581,66 +776,169 @@ export default function GameDetails({
 
     const abrirEditorAvaliacao = () => {
         setAba('avaliacoes')
-        setEditorAvaliacao(true)
+
+        const minha = avaliacoes.find((avaliacao) => avaliacao.minha)
+        if (minha) {
+            setEditorAvaliacao(false)
+            setEditandoAvaliacao(minha.id)
+            setNotaEdicao(Math.round(minha.nota))
+            setTextoEdicaoAvaliacao(minha.texto)
+            setSatiricaEdicao(minha.satirica)
+        } else {
+            setEditorAvaliacao(true)
+            window.setTimeout(() => textoRef.current?.focus(), 250)
+        }
+
         avaliacoesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        window.setTimeout(() => textoRef.current?.focus(), 250)
     }
 
-    const enviarAvaliacao = (event: FormEvent) => {
+    const registrarErro = (error: unknown, padrao: string) => {
+        setErroInteracao(error instanceof Error ? error.message : padrao)
+    }
+
+    const garantirUsuario = (mensagem: string) => {
+        if (usuario.id) return true
+        setErroInteracao(mensagem)
+        return false
+    }
+
+    const enviarAvaliacao = async (event: FormEvent) => {
         event.preventDefault()
 
         const texto = textoAvaliacao.trim()
-        if (!texto) return
+        if (!texto || !current || current.tipo !== 'JOGO' || enviandoAvaliacao) return
+        if (!garantirUsuario('Entre na sua conta para avaliar o jogo.')) return
 
-        setAvaliacoes((lista) => [{
-            id: `avaliacao-local-${Date.now()}`,
-            autor: 'Você',
-            handle: '@voce',
-            avatar: '/icon-perfil.png',
-            nota: notaRascunho,
-            texto,
-            curtidas: 0,
-            criadoEm: new Date().toISOString(),
-            voto: null,
-            minha: true
-        }, ...lista])
+        setEnviandoAvaliacao(true)
+        setErroInteracao(null)
 
-        setTextoAvaliacao('')
-        setNotaRascunho(5)
-        setEditorAvaliacao(false)
-        setOrdem('recentes')
-        setFiltroNota(null)
+        try {
+            const criada = await criarAvaliacaoApi(current.id, {
+                usuarioId: usuario.id,
+                nota: notaRascunho,
+                texto,
+                satirica
+            })
+
+            setAvaliacoes((lista) => [paraAvaliacao(criada, usuario.id), ...lista])
+            setTextoAvaliacao('')
+            setNotaRascunho(5)
+            setSatirica(false)
+            setEditorAvaliacao(false)
+            setOrdem('recentes')
+            setFiltroNota(null)
+        } catch (error) {
+            registrarErro(error, 'Não foi possível enviar a avaliação.')
+        } finally {
+            setEnviandoAvaliacao(false)
+        }
     }
 
-    const votarAvaliacao = (id: string, voto: Voto) => {
-        setAvaliacoes((lista) => lista.map((avaliacao) => {
-            if (avaliacao.id !== id) return avaliacao
+    const votarAvaliacao = async (id: string, voto: Voto) => {
+        if (!current || !garantirUsuario('Entre na sua conta para votar.')) return
 
-            const proximo = avaliacao.voto === voto ? null : voto
-            const delta = (proximo === 'cima' ? 1 : 0) - (avaliacao.voto === 'cima' ? 1 : 0)
-
-            return { ...avaliacao, voto: proximo, curtidas: Math.max(0, avaliacao.curtidas + delta) }
-        }))
+        try {
+            const atualizada = await votarAvaliacaoApi(current.id, id, usuario.id, voto)
+            setAvaliacoes((lista) => lista.map((avaliacao) => (
+                avaliacao.id === id
+                    ? paraAvaliacao(atualizada, usuario.id, avaliacao.denunciada)
+                    : avaliacao
+            )))
+        } catch (error) {
+            registrarErro(error, 'Não foi possível registrar o voto.')
+        }
     }
 
-    const excluirAvaliacao = (id: string) => {
-        setAvaliacoes((lista) => lista.filter((avaliacao) => avaliacao.id !== id))
+    const excluirAvaliacao = async (id: string) => {
+        if (!current || !garantirUsuario('Entre na sua conta para excluir a avaliação.')) return
+
+        try {
+            await excluirAvaliacaoApi(current.id, id, usuario.id)
+            setAvaliacoes((lista) => lista.filter((avaliacao) => avaliacao.id !== id))
+        } catch (error) {
+            registrarErro(error, 'Não foi possível excluir a avaliação.')
+        }
     }
 
-    const alternarCurtida = (id: string) => {
-        const jaCurtido = curtidos.has(id)
+    const denunciarAvaliacao = async (id: string) => {
+        if (!current || !garantirUsuario('Entre na sua conta para denunciar a avaliação.')) return
 
-        setCurtidos((anterior) => {
-            const proximo = new Set(anterior)
-            if (jaCurtido) proximo.delete(id)
-            else proximo.add(id)
-            return proximo
-        })
+        const confirmou = window.confirm(
+            'Denunciar esta avaliação? Ao atingir 3 denúncias ela será removida.'
+        )
+        if (!confirmou) return
 
-        setComentarios((lista) => atualizarComentario(lista, id, (comentario) => ({
-            ...comentario,
-            curtidas: Math.max(0, (comentario.curtidas ?? 0) + (jaCurtido ? -1 : 1))
-        })))
+        try {
+            const resultado = await denunciarAvaliacaoApi(current.id, id, usuario.id)
+
+            if (resultado.removida) {
+                setAvaliacoes((lista) => lista.filter((avaliacao) => avaliacao.id !== id))
+                return
+            }
+
+            setAvaliacoes((lista) => lista.map((avaliacao) => (
+                avaliacao.id === id
+                    ? { ...avaliacao, denuncias: resultado.denuncias, denunciada: true }
+                    : avaliacao
+            )))
+        } catch (error) {
+            registrarErro(error, 'Não foi possível denunciar a avaliação.')
+        }
+    }
+
+    const iniciarEdicaoAvaliacao = (avaliacao: Avaliacao) => {
+        setEditandoAvaliacao(avaliacao.id)
+        setNotaEdicao(Math.round(avaliacao.nota))
+        setTextoEdicaoAvaliacao(avaliacao.texto)
+        setSatiricaEdicao(avaliacao.satirica)
+    }
+
+    const cancelarEdicaoAvaliacao = () => {
+        setEditandoAvaliacao(null)
+        setTextoEdicaoAvaliacao('')
+        setSatiricaEdicao(false)
+    }
+
+    const salvarEdicaoAvaliacao = async (event: FormEvent) => {
+        event.preventDefault()
+
+        const texto = textoEdicaoAvaliacao.trim()
+        if (!texto || !current || !editandoAvaliacao || salvandoAvaliacao) return
+        if (!garantirUsuario('Entre na sua conta para editar a avaliação.')) return
+
+        setSalvandoAvaliacao(true)
+        setErroInteracao(null)
+
+        try {
+            const atualizada = await editarAvaliacaoApi(current.id, editandoAvaliacao, {
+                usuarioId: usuario.id,
+                nota: notaEdicao,
+                texto,
+                satirica: satiricaEdicao
+            })
+
+            setAvaliacoes((lista) => lista.map((avaliacao) => (
+                avaliacao.id === atualizada.id
+                    ? paraAvaliacao(atualizada, usuario.id, avaliacao.denunciada)
+                    : avaliacao
+            )))
+            cancelarEdicaoAvaliacao()
+        } catch (error) {
+            registrarErro(error, 'Não foi possível editar a avaliação.')
+        } finally {
+            setSalvandoAvaliacao(false)
+        }
+    }
+
+    const alternarCurtida = async (id: string) => {
+        if (!current || !garantirUsuario('Entre na sua conta para curtir o comentário.')) return
+
+        try {
+            const atualizado = await curtirComentarioApi(current.id, id, usuario.id)
+            setComentarios((lista) => atualizarComentario(lista, id, () => normalizarComentario(atualizado)))
+        } catch (error) {
+            registrarErro(error, 'Não foi possível curtir o comentário.')
+        }
     }
 
     const alternarResposta = (id: string) => {
@@ -651,28 +949,72 @@ export default function GameDetails({
         setRespostas((anterior) => ({ ...anterior, [id]: texto }))
     }
 
-    const enviarResposta = (id: string) => {
+    const enviarResposta = async (id: string) => {
         const texto = respostas[id]?.trim()
-        if (!texto) return
+        if (!texto || !current || !garantirUsuario('Entre na sua conta para responder.')) return
 
-        const nova: ComentarioApi = {
-            id: `resposta-local-${Date.now()}`,
-            autor: 'Você',
-            handle: '@voce',
-            avatar: '/icon-perfil.png',
-            texto,
-            curtidas: 0,
-            criadoEm: new Date().toISOString().slice(0, 10),
-            respostas: []
+        try {
+            const nova = await criarComentarioApi(current.id, {
+                usuarioId: usuario.id,
+                texto,
+                respondendoA: id
+            })
+
+            setComentarios((lista) => atualizarComentario(lista, id, (comentario) => ({
+                ...comentario,
+                respostas: [...(comentario.respostas ?? []), normalizarComentario(nova)]
+            })))
+
+            setRespostas((anterior) => ({ ...anterior, [id]: '' }))
+            setRespostaAberta(null)
+        } catch (error) {
+            registrarErro(error, 'Não foi possível enviar a resposta.')
         }
+    }
 
-        setComentarios((lista) => atualizarComentario(lista, id, (comentario) => ({
-            ...comentario,
-            respostas: [...(comentario.respostas ?? []), nova]
-        })))
+    const iniciarEdicao = (comentario: ComentarioApi) => {
+        setEditandoComentario(comentario.id)
+        setTextoEdicao(comentario.texto)
+    }
 
-        setRespostas((anterior) => ({ ...anterior, [id]: '' }))
-        setRespostaAberta(null)
+    const definirEdicao = (texto: string) => {
+        setTextoEdicao(texto)
+    }
+
+    const cancelarEdicao = () => {
+        setEditandoComentario(null)
+        setTextoEdicao('')
+    }
+
+    const salvarEdicao = async (id: string) => {
+        const texto = textoEdicao.trim()
+        if (!texto || !current || !garantirUsuario('Entre na sua conta para editar o comentário.')) return
+
+        try {
+            const atualizado = await editarComentarioApi(current.id, id, {
+                usuarioId: usuario.id,
+                texto
+            })
+            setComentarios((lista) => atualizarComentario(lista, id, () => normalizarComentario(atualizado)))
+            cancelarEdicao()
+        } catch (error) {
+            registrarErro(error, 'Não foi possível editar o comentário.')
+        }
+    }
+
+    const excluirComentario = async (id: string) => {
+        if (!current || !garantirUsuario('Entre na sua conta para excluir o comentário.')) return
+
+        const confirmou = window.confirm('Excluir este comentário?')
+        if (!confirmou) return
+
+        try {
+            await excluirComentarioApi(current.id, id, usuario.id)
+            setComentarios((lista) => removerComentario(lista, id))
+            if (editandoComentario === id) cancelarEdicao()
+        } catch (error) {
+            registrarErro(error, 'Não foi possível excluir o comentário.')
+        }
     }
 
     const abrirEditorComentario = () => {
@@ -682,35 +1024,40 @@ export default function GameDetails({
         window.setTimeout(() => comentarioRef.current?.focus(), 250)
     }
 
-    const enviarComentario = (event: FormEvent) => {
+    const enviarComentario = async (event: FormEvent) => {
         event.preventDefault()
 
         const texto = novoComentario.trim()
-        if (!texto) return
+        if (!texto || !current || !garantirUsuario('Entre na sua conta para comentar.')) return
 
-        setComentarios((lista) => [{
-            id: `comentario-local-${Date.now()}`,
-            autor: 'Você',
-            handle: '@voce',
-            avatar: '/icon-perfil.png',
-            texto,
-            curtidas: 0,
-            criadoEm: new Date().toISOString().slice(0, 10),
-            respostas: []
-        }, ...lista])
-
-        setNovoComentario('')
-        setOrdem('recentes')
+        try {
+            const criado = await criarComentarioApi(current.id, {
+                usuarioId: usuario.id,
+                texto
+            })
+            setComentarios((lista) => [normalizarComentario(criado), ...lista])
+            setNovoComentario('')
+            setOrdem('recentes')
+        } catch (error) {
+            registrarErro(error, 'Não foi possível enviar o comentário.')
+        }
     }
 
     const acoesComentario: AcoesComentario = {
-        curtidos,
+        usuarioId: usuario.id,
         curtir: alternarCurtida,
         respostaAberta,
         alternarResposta,
         respostas,
         definirResposta,
-        enviarResposta
+        enviarResposta,
+        editandoId: editandoComentario,
+        textoEdicao,
+        iniciarEdicao,
+        definirEdicao,
+        salvarEdicao,
+        cancelarEdicao,
+        excluir: excluirComentario
     }
 
     const classeGaveta = gavetaAberta === true ? 'aberta' : gavetaAberta === false ? 'fechando' : ''
@@ -858,45 +1205,52 @@ export default function GameDetails({
                             </section>
                         )}
 
-                        {isJogo && (onSave || onBuy || isSaved || isPurchased) && (
+                        {isJogo && (onSave || onBuy || isSaved || isPurchased || jogoPago) && (
                             <section className="game-details-secao game-details-aquisicao">
                                 <h3>Aquisição</h3>
-                                <div className="game-details-aquisicao-acoes">
-                                    {preco > 0 && (onBuy || isPurchased) && (
-                                        <button
-                                            type="button"
-                                            className={`game-details-aquisicao-botao is-comprar ${isPurchased ? 'is-comprado' : ''}`}
-                                            disabled={!onBuy || isPurchased || actionPending !== null}
-                                            onClick={() => onBuy?.(current)}
-                                        >
-                                            {actionPending === 'comprar' && <span className="game-details-spinner" aria-hidden="true" />}
-                                            {actionPending === 'comprar'
-                                                ? 'Adicionando…'
-                                                : isPurchased ? 'Comprado' : `Adicionar ao carrinho ${formatarPreco(preco)}`}
-                                        </button>
-                                    )}
+                                {(onBuy || isPurchased || onSave || isSaved) && (
+                                    <div className="game-details-aquisicao-acoes">
+                                        {preco > 0 && (onBuy || isPurchased) && (
+                                            <button
+                                                type="button"
+                                                className={`game-details-aquisicao-botao is-comprar ${isPurchased ? 'is-comprado' : ''}`}
+                                                disabled={!onBuy || isPurchased || actionPending !== null}
+                                                onClick={() => onBuy?.(current)}
+                                            >
+                                                {actionPending === 'comprar' && <span className="game-details-spinner" aria-hidden="true" />}
+                                                {actionPending === 'comprar'
+                                                    ? 'Adicionando…'
+                                                    : isPurchased ? 'Comprado' : `Adicionar ao carrinho ${formatarPreco(preco)}`}
+                                            </button>
+                                        )}
 
-                                    {(onSave || isSaved) && (
-                                        <button
-                                            type="button"
-                                            className={`game-details-aquisicao-botao is-salvar ${isSaved ? 'is-salvo' : ''}`}
-                                            disabled={!onSave || isSaved || actionPending !== null}
-                                            onClick={() => onSave?.(current)}
-                                        >
-                                            {actionPending === 'salvar' && <span className="game-details-spinner" aria-hidden="true" />}
-                                            {actionPending === 'salvar'
-                                                ? 'Salvando…'
-                                                : isSaved ? 'Salvo na biblioteca' : 'Salvar'}
-                                        </button>
-                                    )}
-                                </div>
+                                        {(onSave || isSaved) && (
+                                            <button
+                                                type="button"
+                                                className={`game-details-aquisicao-botao is-salvar ${isSaved ? 'is-salvo' : ''}`}
+                                                disabled={!onSave || isSaved || actionPending !== null}
+                                                onClick={() => onSave?.(current)}
+                                            >
+                                                {actionPending === 'salvar' && <span className="game-details-spinner" aria-hidden="true" />}
+                                                {actionPending === 'salvar'
+                                                    ? 'Salvando…'
+                                                    : isSaved ? 'Salvo na biblioteca' : 'Salvar'}
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                                {jogoPago && !isPurchased && (
+                                    <p className="game-details-status game-details-aquisicao-aviso">
+                                        Disponível para download{current.platforms.includes('website') ? ' e para jogar no navegador' : ''} após a compra.
+                                    </p>
+                                )}
                                 {notice && (
                                     <p className="game-details-status game-details-aquisicao-aviso" role="status">{notice}</p>
                                 )}
                             </section>
                         )}
 
-                        {isJogo && (
+                        {isJogo && acessoLiberado && (
                             <section className="game-details-secao">
                                 <h3>Baixar</h3>
                                 <div className="game-details-downloads">
@@ -932,7 +1286,7 @@ export default function GameDetails({
                             </section>
                         )}
 
-                        {isJogo && current.platforms.includes('website') && (
+                        {isJogo && acessoLiberado && current.platforms.includes('website') && (
                             <section className="game-details-secao">
                                 <h3>Jogar no navegador</h3>
                                 <button
@@ -969,7 +1323,9 @@ export default function GameDetails({
                                         className="game-details-acao is-primaria"
                                         onClick={abrirEditorAvaliacao}
                                     >
-                                        Avaliar jogo
+                                        {avaliacoes.some((avaliacao) => avaliacao.minha)
+                                            ? 'Editar avaliação'
+                                            : 'Avaliar jogo'}
                                     </button>
                                     <button
                                         type="button"
@@ -1004,6 +1360,10 @@ export default function GameDetails({
                                 </button>
                             </div>
 
+                            {erroInteracao && (
+                                <p className="game-details-erro" role="alert">{erroInteracao}</p>
+                            )}
+
                             {aba === 'avaliacoes' && (
                                 <>
                                     {editorAvaliacao && (
@@ -1031,15 +1391,27 @@ export default function GameDetails({
                                                 aria-label="Escreva sua avaliação"
                                                 rows={3}
                                             />
+                                            <label className={`game-details-satirica ${satirica ? 'is-ativa' : ''}`}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={satirica}
+                                                    onChange={(event) => setSatirica(event.target.checked)}
+                                                />
+                                                <IconeMeme />
+                                                <span>Esta avaliação é um meme!</span>
+                                            </label>
                                             <div className="game-details-editor-acoes">
                                                 <button
                                                     type="button"
-                                                    onClick={() => setEditorAvaliacao(false)}
+                                                    onClick={() => {
+                                                        setEditorAvaliacao(false)
+                                                        setSatirica(false)
+                                                    }}
                                                 >
                                                     Cancelar
                                                 </button>
-                                                <button type="submit" disabled={!textoAvaliacao.trim()}>
-                                                    Enviar avaliação
+                                                <button type="submit" disabled={!textoAvaliacao.trim() || enviandoAvaliacao}>
+                                                    {enviandoAvaliacao ? 'Enviando…' : 'Enviar avaliação'}
                                                 </button>
                                             </div>
                                         </form>
@@ -1117,52 +1489,119 @@ export default function GameDetails({
                                     <div className="game-details-lista">
                                         {avaliacoesVisiveis.map((avaliacao) => (
                                             <article className="game-details-avaliacao" key={avaliacao.id}>
-                                                <img className="game-details-avaliacao-avatar" src={avaliacao.avatar} alt="" />
-
-                                                <div className="game-details-avaliacao-corpo">
-                                                    <div className="game-details-avaliacao-topo">
+                                                <header className="game-details-avaliacao-cabecalho">
+                                                    <img className="game-details-avaliacao-avatar" src={avaliacao.avatar} alt="" />
+                                                    <div className="game-details-avaliacao-identidade">
                                                         <strong>{avaliacao.autor}</strong>
+                                                        <span className="game-details-avaliacao-data">
+                                                            {dataCurta(avaliacao.criadoEm)} {horaCurta(avaliacao.criadoEm)}
+                                                        </span>
                                                     </div>
-                                                    <span className="game-details-avaliacao-meta">
-                                                        <span>{dataCurta(avaliacao.criadoEm)}</span>
-                                                        <span>{horaCurta(avaliacao.criadoEm)}</span>
-                                                    </span>
+                                                </header>
 
+                                                <div className="game-details-avaliacao-nota">
                                                     <Estrelas nota={avaliacao.nota} />
+                                                    {avaliacao.satirica && (
+                                                        <span className="game-details-avaliacao-satirica">
+                                                            <IconeMeme />
+                                                            Esta avaliação é um meme!
+                                                        </span>
+                                                    )}
+                                                </div>
 
+                                                {editandoAvaliacao === avaliacao.id ? (
+                                                    <form className="game-details-avaliacao-editor" onSubmit={salvarEdicaoAvaliacao}>
+                                                        <div className="game-details-nota" role="radiogroup" aria-label="Sua nota">
+                                                            {[1, 2, 3, 4, 5].map((indice) => (
+                                                                <button
+                                                                    key={indice}
+                                                                    type="button"
+                                                                    role="radio"
+                                                                    aria-checked={notaEdicao === indice}
+                                                                    aria-label={`${indice} ${indice === 1 ? 'estrela' : 'estrelas'}`}
+                                                                    className={indice <= notaEdicao ? 'is-ativa' : ''}
+                                                                    onClick={() => setNotaEdicao(indice)}
+                                                                >
+                                                                    <IconeEstrela ativa={indice <= notaEdicao} />
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                        <textarea
+                                                            value={textoEdicaoAvaliacao}
+                                                            onChange={(event) => setTextoEdicaoAvaliacao(event.target.value)}
+                                                            aria-label="Editar avaliação"
+                                                            rows={4}
+                                                        />
+                                                        <label className={`game-details-satirica ${satiricaEdicao ? 'is-ativa' : ''}`}>
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={satiricaEdicao}
+                                                                onChange={(event) => setSatiricaEdicao(event.target.checked)}
+                                                            />
+                                                            <IconeMeme />
+                                                            <span>Esta avaliação é um meme!</span>
+                                                        </label>
+                                                        <div className="game-details-editor-acoes">
+                                                            <button type="button" onClick={cancelarEdicaoAvaliacao}>
+                                                                Cancelar
+                                                            </button>
+                                                            <button type="submit" disabled={!textoEdicaoAvaliacao.trim() || salvandoAvaliacao}>
+                                                                {salvandoAvaliacao ? 'Salvando…' : 'Salvar'}
+                                                            </button>
+                                                        </div>
+                                                    </form>
+                                                ) : (
                                                     <p className="game-details-avaliacao-texto">{avaliacao.texto}</p>
+                                                )}
 
-                                                    <div className="game-details-avaliacao-acoes">
-                                                        <button
-                                                            type="button"
-                                                            className={avaliacao.voto === 'cima' ? 'is-votado' : ''}
-                                                            onClick={() => votarAvaliacao(avaliacao.id, 'cima')}
-                                                            aria-pressed={avaliacao.voto === 'cima'}
-                                                            aria-label="Achei útil"
-                                                        >
-                                                            <IconePolegar />
-                                                            <span>{avaliacao.curtidas}</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className={avaliacao.voto === 'baixo' ? 'is-votado' : ''}
-                                                            onClick={() => votarAvaliacao(avaliacao.id, 'baixo')}
-                                                            aria-pressed={avaliacao.voto === 'baixo'}
-                                                            aria-label="Não achei útil"
-                                                        >
-                                                            <IconePolegar baixo />
-                                                        </button>
-                                                        {avaliacao.minha && (
+                                                <div className="game-details-avaliacao-acoes">
+                                                    <button
+                                                        type="button"
+                                                        className={avaliacao.voto === 'cima' ? 'is-votado' : ''}
+                                                        onClick={() => votarAvaliacao(avaliacao.id, 'cima')}
+                                                        aria-pressed={avaliacao.voto === 'cima'}
+                                                        aria-label={avaliacao.voto === 'cima' ? 'Remover curtida' : 'Curtir avaliação'}
+                                                        title="Curtir"
+                                                    >
+                                                        <IconeCoracao />
+                                                        <span>{avaliacao.curtidas}</span>
+                                                    </button>
+                                                    {avaliacao.minha ? (
+                                                        <>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => excluirAvaliacao(avaliacao.id)}
                                                                 aria-label="Excluir minha avaliação"
+                                                                title="Excluir"
                                                             >
                                                                 <IconeLixeira />
-                                                                Excluir
                                                             </button>
-                                                        )}
-                                                    </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => iniciarEdicaoAvaliacao(avaliacao)}
+                                                                aria-label="Editar minha avaliação"
+                                                                title="Editar"
+                                                                disabled={editandoAvaliacao === avaliacao.id}
+                                                            >
+                                                                <IconeLapis />
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className={avaliacao.denunciada ? 'is-denunciada' : ''}
+                                                            onClick={() => denunciarAvaliacao(avaliacao.id)}
+                                                            disabled={avaliacao.denunciada}
+                                                            aria-label="Denunciar avaliação"
+                                                            title={avaliacao.denunciada
+                                                                ? 'Você já denunciou esta avaliação'
+                                                                : avaliacao.denuncias > 0
+                                                                    ? `${avaliacao.denuncias} denúncia(s)`
+                                                                    : 'Denunciar avaliação'}
+                                                        >
+                                                            <IconeBandeira />
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </article>
                                         ))}
@@ -1174,7 +1613,7 @@ export default function GameDetails({
                                 <>
                                     {editorComentario && (
                                         <form className="game-details-comentario-form" onSubmit={enviarComentario}>
-                                            <img src="/icon-perfil.png" alt="" />
+                                            <img src={usuario.avatar} alt="" />
                                             <input
                                                 ref={comentarioRef}
                                                 type="text"

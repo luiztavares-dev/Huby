@@ -838,10 +838,103 @@
     cursor: default;
 }
 
+.game-details-satirica {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 7px;
+    padding: 5px 11px;
+    border: 1px solid #2f2f2f;
+    border-radius: 999px;
+    background-color: transparent;
+    color: #8a8a8a;
+    font-size: 0.7rem;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.game-details-satirica input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.game-details-satirica svg {
+    width: 17px;
+    height: 17px;
+    color: #6f6f6f;
+    transition: color 0.2s ease;
+}
+
+.game-details-satirica:hover {
+    border-color: #4a4a4a;
+    color: #b5b5b5;
+}
+
+.game-details-satirica:focus-within {
+    outline: 2px solid rgba(250, 41, 95, 0.55);
+    outline-offset: 2px;
+}
+
+.game-details-satirica.is-ativa {
+    border-color: rgba(250, 41, 95, 0.6);
+    background-color: rgba(250, 41, 95, 0.08);
+    color: #f0f0f0;
+}
+
+.game-details-satirica.is-ativa svg {
+    color: var(--pink);
+}
+
+.game-details-erro {
+    margin: 0 0 12px;
+    padding: 8px 10px;
+    border: 1px solid rgba(250, 41, 95, 0.45);
+    border-radius: 4px;
+    background-color: rgba(250, 41, 95, 0.1);
+    color: #ffb3c6;
+    font-size: 0.72rem;
+    line-height: 1.4;
+}
+
+.game-details-avaliacao-satirica {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #7e7e7e;
+    font-size: 0.68rem;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.game-details-avaliacao-satirica svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: var(--pink);
+}
+
+.game-details-comentario-editado {
+    color: var(--text2);
+    font-size: 0.6rem;
+    font-style: italic;
+}
+
+.game-details-avaliacao-acoes button:disabled,
+.game-details-comentario-acoes button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 .game-details-lista {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 22px;
 }
 
 .game-details-vazio {
@@ -851,56 +944,65 @@
 }
 
 .game-details-avaliacao {
+    display: block;
+}
+
+.game-details-avaliacao-cabecalho {
     display: flex;
+    align-items: center;
     gap: 10px;
 }
 
 .game-details-avaliacao-avatar {
-    width: 40px;
-    height: 40px;
-    border: 1px solid var(--white);
+    width: 38px;
+    height: 38px;
+    border: 1px solid rgba(255, 255, 255, 0.32);
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
     background-color: #262626;
 }
 
-.game-details-avaliacao-corpo {
-    flex: 1;
+.game-details-avaliacao-identidade {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     min-width: 0;
 }
 
-.game-details-avaliacao-topo {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.game-details-avaliacao-topo strong {
+.game-details-avaliacao-identidade strong {
     color: var(--text1);
-    font-size: 0.9rem;
-    font-weight: 600;
+    font-size: 0.92rem;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.game-details-avaliacao-meta {
+.game-details-avaliacao-data {
+    color: #8a8a8a;
+    font-size: 0.64rem;
+    line-height: 1.2;
+}
+
+.game-details-avaliacao-nota {
     display: flex;
-    gap: 8px;
-    margin-top: 2px;
-    color: var(--text2);
-    font-size: 0.66rem;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 8px;
 }
 
 .game-details-estrelas {
     display: inline-flex;
     gap: 2px;
-    margin-top: 3px;
-    color: #4a4a4a;
+    color: #414141;
 }
 
 .game-details-estrelas svg {
-    width: 15px;
-    height: 15px;
+    width: 17px;
+    height: 17px;
 }
 
 .game-details-estrelas .is-ativa {
@@ -908,15 +1010,81 @@
 }
 
 .game-details-avaliacao-texto {
-    margin: 6px 0 0;
-    color: #c9c9c9;
-    font-size: 0.8rem;
-    line-height: 1.6;
+    margin: 9px 0 0;
+    color: #d4d4d4;
+    font-size: 0.82rem;
+    line-height: 1.65;
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
 
-.game-details-avaliacao-acoes,
+.game-details-avaliacao-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: 10px;
+    padding: 12px;
+    border: 1px solid #262626;
+    border-radius: 6px;
+    background-color: #161616;
+}
+
+.game-details-avaliacao-editor textarea {
+    min-height: 84px;
+    padding: 9px 11px;
+    border: 1px solid #2f2f2f;
+    border-radius: 4px;
+    background-color: #111;
+    color: var(--text1);
+    font-size: 0.8rem;
+    line-height: 1.55;
+    resize: vertical;
+    outline: none;
+}
+
+.game-details-avaliacao-editor textarea:focus {
+    border-color: var(--pink);
+}
+
+.game-details-avaliacao-acoes {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 12px;
+}
+
+.game-details-avaliacao-acoes button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #4a4a4a;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+.game-details-avaliacao-acoes button:hover {
+    color: #9a9a9a;
+}
+
+.game-details-avaliacao-acoes button svg {
+    width: 18px;
+    height: 18px;
+}
+
+.game-details-avaliacao-acoes button.is-votado {
+    color: var(--pink);
+}
+
+.game-details-avaliacao-acoes button.is-denunciada {
+    color: rgba(250, 41, 95, 0.7);
+}
+
 .game-details-comentario-acoes {
     display: flex;
     align-items: center;
@@ -924,7 +1092,6 @@
     margin-top: 8px;
 }
 
-.game-details-avaliacao-acoes button,
 .game-details-comentario-acoes button {
     display: inline-flex;
     align-items: center;
@@ -939,18 +1106,15 @@
     transition: color 0.2s ease;
 }
 
-.game-details-avaliacao-acoes button:hover,
 .game-details-comentario-acoes button:hover {
     color: var(--text1);
 }
 
-.game-details-avaliacao-acoes button svg,
 .game-details-comentario-acoes button svg {
-    width: 13px;
-    height: 13px;
+    width: 16px;
+    height: 16px;
 }
 
-.game-details-avaliacao-acoes button.is-votado,
 .game-details-comentario-acoes button.is-curtido {
     color: var(--pink);
 }

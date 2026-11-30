@@ -4,6 +4,7 @@ import type { ChangeEvent, FormEvent } from 'react'
 import { linkJogoValido, publicarJogo } from '../../services/home'
 import type { ConteudoApi, MidiaJogoApi, PlataformaJogoApi } from '../../services/home'
 import { enviarMidiaParaCloudinary } from '../../services/uploads'
+import categoriesData from '../../data/DadosCategories.json'
 import { RecortarMidia } from '../midia/RecortarMidia'
 import './PostarJogo.css'
 
@@ -21,10 +22,23 @@ type Formulario = {
     descricao: string
     descricaoLonga: string
     linkUrl: string
-    tags: string
+    tags: string[]
     preco: string
     plataformas: PlataformaJogoApi[]
 }
+
+type CategoriaMap = Record<string, {
+    Descricao: string
+    SubCategorias?: Array<{ Titulo: string; Descricao: string }>
+}>
+
+const categorias = Object.entries(categoriesData as CategoriaMap).map(([categoria, info]) => ({
+    titulo: categoria === 'Horror' ? 'Terror' : categoria,
+    opcoes: (info.SubCategorias?.map((item) => item.Titulo) ?? [categoria])
+        .map((item) => item === 'Horror' ? 'Terror' : item)
+}))
+
+const limiteCategorias = 8
 
 type MidiaRascunho = MidiaJogoApi & {
     id: string
@@ -43,7 +57,7 @@ const novoFormulario = (desenvolvedor: string): Formulario => ({
     descricao: '',
     descricaoLonga: '',
     linkUrl: '',
-    tags: '',
+    tags: [],
     preco: '0',
     plataformas: []
 })
@@ -56,6 +70,7 @@ export function PostarJogo({ isOpen, onClose, usuarioId, desenvolvedor, onPublis
     const [ordemMidias, setOrdemMidias] = useState<string[]>([])
     const [enviando, setEnviando] = useState(false)
     const [erro, setErro] = useState<string | null>(null)
+    const [categoriasAbertas, setCategoriasAbertas] = useState<string[]>(['Ação'])
     const fecharRef = useRef<HTMLButtonElement | null>(null)
     const inputImagemRef = useRef<HTMLInputElement | null>(null)
     const inputVideoRef = useRef<HTMLInputElement | null>(null)
@@ -114,8 +129,29 @@ export function PostarJogo({ isOpen, onClose, usuarioId, desenvolvedor, onPublis
         return () => window.removeEventListener('keydown', aoTeclar)
     }, [fechar, isOpen])
 
-    const atualizarCampo = (campo: keyof Omit<Formulario, 'plataformas'>, valor: string) => {
+    const atualizarCampo = (
+        campo: 'titulo' | 'desenvolvedor' | 'descricao' | 'descricaoLonga' | 'linkUrl' | 'preco',
+        valor: string
+    ) => {
         setFormulario((atual) => ({ ...atual, [campo]: valor }))
+    }
+
+    const alternarGrupoCategoria = (categoria: string) => {
+        setCategoriasAbertas((atual) => (
+            atual.includes(categoria)
+                ? atual.filter((item) => item !== categoria)
+                : [...atual, categoria]
+        ))
+    }
+
+    const alternarCategoria = (categoria: string) => {
+        setFormulario((atual) => {
+            if (atual.tags.includes(categoria)) {
+                return { ...atual, tags: atual.tags.filter((item) => item !== categoria) }
+            }
+            if (atual.tags.length >= limiteCategorias) return atual
+            return { ...atual, tags: [...atual.tags, categoria] }
+        })
     }
 
     const alternarPlataforma = (plataforma: PlataformaJogoApi) => {
@@ -264,7 +300,7 @@ export function PostarJogo({ isOpen, onClose, usuarioId, desenvolvedor, onPublis
                 imagem: capa,
                 midias: midiasOrdenadas.map(({ tipo, url }) => ({ tipo, url })),
                 linkUrl,
-                tags: formulario.tags.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 8),
+                tags: formulario.tags,
                 plataformas: formulario.plataformas,
                 preco
             })
@@ -488,15 +524,52 @@ export function PostarJogo({ isOpen, onClose, usuarioId, desenvolvedor, onPublis
                         </div>
                         <small className="postar-jogo-dica">Use 0 para publicar um jogo gratuito.</small>
 
-                        <label htmlFor="postar-jogo-tags">Categorias</label>
-                        <input
-                            id="postar-jogo-tags"
-                            value={formulario.tags}
-                            onChange={(event) => atualizarCampo('tags', event.target.value)}
-                            placeholder="Ação, Puzzle, Indie"
-                            disabled={enviando}
-                        />
-                        <small className="postar-jogo-dica">Separe as categorias por vírgula. Até 8 itens.</small>
+                        <div className="postar-jogo-categorias-topo">
+                            <span className="postar-jogo-label">Categorias</span>
+                            <small>{formulario.tags.length}/{limiteCategorias}</small>
+                        </div>
+                        <div className="postar-jogo-categorias" aria-label="Selecionar categorias do jogo">
+                            {categorias.map(({ titulo, opcoes }) => {
+                                const aberta = categoriasAbertas.includes(titulo)
+                                const selecionada = opcoes.some((opcao) => formulario.tags.includes(opcao))
+
+                                return (
+                                    <div className="postar-jogo-categoria-grupo" key={titulo}>
+                                        <button
+                                            type="button"
+                                            className="postar-jogo-categoria-titulo"
+                                            aria-expanded={aberta}
+                                            onClick={() => alternarGrupoCategoria(titulo)}
+                                            disabled={enviando}
+                                        >
+                                            <span className={`postar-jogo-seta ${aberta ? 'is-aberta' : ''}`} aria-hidden="true" />
+                                            {titulo}
+                                            {selecionada && <span className="postar-jogo-marcador" aria-label="Categoria com itens selecionados" />}
+                                        </button>
+                                        {aberta && (
+                                            <div className="postar-jogo-chips">
+                                                {opcoes.map((opcao) => {
+                                                    const ativa = formulario.tags.includes(opcao)
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={opcao}
+                                                            className={`postar-jogo-chip ${ativa ? 'is-selecionado' : ''}`}
+                                                            aria-pressed={ativa}
+                                                            onClick={() => alternarCategoria(opcao)}
+                                                            disabled={enviando || (!ativa && formulario.tags.length >= limiteCategorias)}
+                                                        >
+                                                            {opcao}
+                                                        </button>
+                                                    )
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                )
+                            })}
+                        </div>
+                        <small className="postar-jogo-dica">Selecione até 8 categorias.</small>
                     </section>
 
                     {erro && <p className="postar-jogo-erro" role="alert">{erro}</p>}

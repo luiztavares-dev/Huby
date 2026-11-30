@@ -415,6 +415,104 @@
     padding-left: 36px;
 }
 
+.postar-jogo-categorias-topo {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 14px 0 8px;
+}
+
+.postar-jogo-categorias-topo .postar-jogo-label {
+    margin: 0;
+}
+
+.postar-jogo-categorias-topo small {
+    color: #777;
+    font-size: 0.64rem;
+    font-weight: 700;
+}
+
+.postar-jogo-categorias {
+    max-height: 320px;
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--pink) #1e1e1e;
+}
+
+.postar-jogo-categoria-grupo {
+    padding: 12px 0;
+    border-bottom: 1px solid #262626;
+}
+
+.postar-jogo-categoria-grupo:first-child {
+    padding-top: 0;
+}
+
+.postar-jogo-categoria-titulo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text1);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: left;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.postar-jogo-seta {
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 0.15s ease;
+}
+
+.postar-jogo-seta.is-aberta {
+    transform: rotate(45deg) translateY(-2px);
+}
+
+.postar-jogo-marcador {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background-color: var(--pink);
+}
+
+.postar-jogo-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.postar-jogo-chip {
+    min-height: 31px;
+    padding: 6px 13px;
+    border: 1px solid var(--pink);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--white);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.postar-jogo-chip:hover:not(:disabled),
+.postar-jogo-chip.is-selecionado {
+    background-color: var(--pink);
+}
+
 .postar-jogo-dica {
     margin-top: 6px;
     color: #777;

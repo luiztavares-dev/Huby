@@ -1,4 +1,4 @@
-import type { ComentarioApi, TipoConteudo } from '../types/conteudo'
+import type { AvaliacaoConteudoApi, ComentarioApi, TipoConteudo } from '../types/conteudo'
 import { limparSessao, obterTokenSessao, SessaoExpiradaError } from './sessao'
 
 export type MidiaJogoApi = {
@@ -41,6 +41,7 @@ export type ConteudoApi = {
     linkUrl?: string | null
     criadorId?: string | null
     comentarios?: ComentarioApi[] | null
+    avaliacoesConteudo?: AvaliacaoConteudoApi[] | null
 }
 
 export type CarrosselApi = {

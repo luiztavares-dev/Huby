@@ -394,7 +394,7 @@ export function Biblioteca() {
 
                                             <div className="biblioteca-card-acoes">
                                                 <button type="button" onClick={() => abrirDetalhes(jogo)}>Ver detalhes</button>
-                                                {link && (
+                                                {link && (preco === 0 || comprado) && (
                                                     <a href={link} target="_blank" rel="noreferrer">Abrir jogo</a>
                                                 )}
                                                 {!comprado && (

@@ -33,15 +33,15 @@ public class HomeController {
         List<CarrosselDTO> carrosseis = new ArrayList<>();
         List<Conteudo> jogos = conteudoRepository
                 .findByTipoOrderByRelevanciaDescNotaDesc(TipoConteudo.JOGO);
-        List<Conteudo> gameJams = limitar(conteudoRepository
-                .findByTipoOrderByDataInicioDesc(TipoConteudo.GAME_JAM));
+        List<Conteudo> eventos = limitar(conteudoRepository
+                .findByTipoInOrderByDataInicioDesc(List.of(TipoConteudo.EVENTO, TipoConteudo.GAME_JAM)));
 
-        if (!gameJams.isEmpty()) {
+        if (!eventos.isEmpty()) {
             carrosseis.add(new CarrosselDTO(
-                    "game-jams",
-                    "Game Jams",
-                    "Inscreva-se, forme sua equipe e crie um jogo",
-                    eventoService.apresentar(gameJams)
+                    "eventos",
+                    "Eventos",
+                    "Inscreva-se, forme sua equipe e participe",
+                    eventoService.apresentar(eventos)
             ));
         }
 

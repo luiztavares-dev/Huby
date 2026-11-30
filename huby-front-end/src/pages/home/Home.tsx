@@ -6,8 +6,11 @@ import { useNavigate } from 'react-router-dom'
 import BarraDePesquisa from '../../components/searchBar/SearchBar'
 import { Select } from '../../components/select/Select'
 import GameDetails, { type Game } from '../../components/gameDetails/GameDetails'
+import { CartaoEvento } from '../../components/eventoCard/EventoCard'
+import { EventoDetails } from '../../components/eventoDetails/EventoDetails'
 import { PostarJogo } from '../../components/postarJogo/PostarJogo'
 import categoriesData from '../../data/DadosCategories.json'
+import type { EventoApi } from '../../services/eventos'
 import { buscarCarrosseisHome, linkJogoValido, type CarrosselApi, type ConteudoApi } from '../../services/home'
 import { usuarioLogado } from '../../services/sessao'
 import {
@@ -71,6 +74,7 @@ type HomeGame = Game & {
     dataPublicacao?: string | null
     preco: number
     linkUrl?: string | null
+    evento?: EventoApi
 }
 
 type AcaoPendente = {
@@ -141,7 +145,8 @@ function paraGame(item: ConteudoApi): HomeGame {
         cronograma: item.cronograma,
         participantes: item.participantes,
         local: item.local,
-        comentarios: item.comentarios ?? []
+        comentarios: item.comentarios ?? [],
+        evento: (item.tipo === 'GAME_JAM' || item.tipo === 'EVENTO') ? (item as EventoApi) : undefined
     }
 }
 
@@ -297,12 +302,14 @@ function GameCard({ game, isSelected, onSelect }: {
     )
 }
 
-function CarouselSection({ title, subtitle, items, selectedId, onSelect }: {
+function CarouselSection({ title, subtitle, items, selectedId, selectedEventoId, onSelect, onSelectEvento }: {
     title: string
     subtitle?: string
     items: HomeGame[]
     selectedId: string | null
+    selectedEventoId: string | null
     onSelect: (game: HomeGame) => void
+    onSelectEvento: (evento: EventoApi) => void
 }) {
     const trackRef = useRef<HTMLDivElement | null>(null)
     const [canScrollLeft, setCanScrollLeft] = useState(false)
@@ -338,12 +345,14 @@ function CarouselSection({ title, subtitle, items, selectedId, onSelect }: {
     const scrollCarousel = (direction: number) => {
         if (!trackRef.current) return
 
-        const cardWidth = trackRef.current.querySelector('.game-card')?.clientWidth ?? 350
+        const cardWidth = trackRef.current.querySelector('.game-card, .evento-card')?.clientWidth ?? 350
         trackRef.current.scrollBy({
             left: direction * (cardWidth + 20),
             behavior: 'smooth'
         })
     }
+
+    const temEventos = items.some((item) => item.evento !== undefined)
 
     return (
         <div className="home-section">
@@ -366,14 +375,23 @@ function CarouselSection({ title, subtitle, items, selectedId, onSelect }: {
                     ‹
                 </button>
 
-                <div className="home-carousel" ref={trackRef}>
+                <div className={`home-carousel ${temEventos ? 'is-eventos' : ''}`} ref={trackRef}>
                     {items.map((game) => (
-                        <GameCard
-                            key={game.id}
-                            game={game}
-                            isSelected={selectedId === game.id}
-                            onSelect={onSelect}
-                        />
+                        game.evento ? (
+                            <CartaoEvento
+                                key={game.id}
+                                evento={game.evento}
+                                isSelected={selectedEventoId === game.id}
+                                onAbrir={onSelectEvento}
+                            />
+                        ) : (
+                            <GameCard
+                                key={game.id}
+                                game={game}
+                                isSelected={selectedId === game.id}
+                                onSelect={onSelect}
+                            />
+                        )
                     ))}
                 </div>
 
@@ -660,6 +678,8 @@ export function Home() {
     const navigate = useNavigate()
     const [usuario] = useState(() => usuarioLogado())
     const [selectedGame, setSelectedGame] = useState<Game | null>(null)
+    const [selectedEvento, setSelectedEvento] = useState<EventoApi | null>(null)
+    const [avisoEvento, setAvisoEvento] = useState<string | null>(null)
     const [secoes, setSecoes] = useState<Secao[]>([])
     const [carregando, setCarregando] = useState(true)
     const [erro, setErro] = useState<string | null>(null)
@@ -710,6 +730,20 @@ export function Home() {
         setSelectedGame(null)
         setAviso(null)
     }, [])
+    const closeEvento = useCallback(() => {
+        setSelectedEvento(null)
+        setAvisoEvento(null)
+    }, [])
+    const abrirJogo = useCallback((game: HomeGame) => {
+        setSelectedEvento(null)
+        setAvisoEvento(null)
+        setSelectedGame(game)
+    }, [])
+    const abrirEvento = useCallback((evento: EventoApi) => {
+        setSelectedGame(null)
+        setAviso(null)
+        setSelectedEvento(evento)
+    }, [])
     const closeFiltros = useCallback(() => setFiltrosAbertos(false), [])
     const closePostarJogo = useCallback(() => setPostarAberto(false), [])
     const recarregar = useCallback(() => setTentativa((valor) => valor + 1), [])
@@ -721,9 +755,25 @@ export function Home() {
         }
 
         setSelectedGame(null)
+        setSelectedEvento(null)
+        setAvisoEvento(null)
         setFiltrosAbertos(false)
         setAviso(null)
         setPostarAberto(true)
+    }
+
+    const adicionarJogoBiblioteca = async (jogoId: string) => {
+        if (!usuario.id) {
+            setAvisoEvento('Entre na sua conta para adicionar jogos à biblioteca.')
+            return
+        }
+        try {
+            await adicionarBiblioteca(usuario.id, jogoId)
+            setBibliotecaIds((atual) => new Set(atual).add(jogoId))
+            setAvisoEvento('Jogo adicionado à biblioteca.')
+        } catch (error) {
+            setAvisoEvento(error instanceof Error ? error.message : 'Não foi possível adicionar o jogo.')
+        }
     }
 
     const salvar = async (game: Game) => {
@@ -876,7 +926,9 @@ export function Home() {
                         subtitle={secao.subtitle}
                         items={secao.items}
                         selectedId={selectedGame?.id ?? null}
-                        onSelect={setSelectedGame}
+                        selectedEventoId={selectedEvento?.id ?? null}
+                        onSelect={abrirJogo}
+                        onSelectEvento={abrirEvento}
                     />
                 ))}
 
@@ -902,6 +954,16 @@ export function Home() {
                 notice={aviso}
                 onSave={salvar}
                 onBuy={comprar}
+            />
+
+            <EventoDetails
+                evento={selectedEvento}
+                isOpen={selectedEvento !== null}
+                onClose={closeEvento}
+                bibliotecaIds={bibliotecaIds}
+                comprasIds={comprasIds}
+                onAddBiblioteca={adicionarJogoBiblioteca}
+                notice={avisoEvento}
             />
 
             <PostarJogo
