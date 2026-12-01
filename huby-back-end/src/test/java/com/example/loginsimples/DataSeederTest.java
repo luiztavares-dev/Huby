@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -90,5 +91,43 @@ class DataSeederTest {
                 .allMatch(integrante -> usuarios.stream()
                         .anyMatch(usuario -> usuario.getUsername().equals(integrante.getNomeUsuario()))));
         verify(equipeRepository, times(2)).save(any(Equipe.class));
+    }
+
+    @Test
+    void removeCatalogoDeDemoSemApagarComunidadesOuEquipesDeUsuarios() {
+        Conteudo jogoDemo = new Conteudo();
+        jogoDemo.setId("jogo-demo");
+        jogoDemo.setTipo(TipoConteudo.JOGO);
+
+        Conteudo eventoDemo = new Conteudo();
+        eventoDemo.setId("evento-demo");
+        eventoDemo.setTipo(TipoConteudo.EVENTO);
+
+        Conteudo comunidade = new Conteudo();
+        comunidade.setId("comunidade-demo");
+        comunidade.setTipo(TipoConteudo.COMUNIDADE);
+
+        Equipe equipeDemo = new Equipe();
+        equipeDemo.setId("seed-equipe-evento-demo-1");
+        equipeDemo.setEventoId(eventoDemo.getId());
+
+        Equipe equipeDeUsuario = new Equipe();
+        equipeDeUsuario.setId("equipe-de-usuario");
+        equipeDeUsuario.setEventoId(eventoDemo.getId());
+
+        when(conteudoRepository.findById(jogoDemo.getId())).thenReturn(Optional.of(jogoDemo));
+        when(conteudoRepository.findById(eventoDemo.getId())).thenReturn(Optional.of(eventoDemo));
+        when(equipeRepository.findByEventoIdOrderByCriadoEmDesc(eventoDemo.getId()))
+                .thenReturn(List.of(equipeDemo, equipeDeUsuario));
+
+        DataSeeder seeder = new DataSeeder(
+                conteudoRepository, funcaoEquipeRepository, usuarioRepository, equipeRepository);
+
+        seeder.removerCatalogoDemo(List.of(jogoDemo, eventoDemo, comunidade));
+
+        verify(conteudoRepository).delete(jogoDemo);
+        verify(conteudoRepository).delete(eventoDemo);
+        verify(conteudoRepository, never()).findById(comunidade.getId());
+        verify(equipeRepository).deleteAll(List.of(equipeDemo));
     }
 }

@@ -8,6 +8,12 @@ import { limparSessao, obterUsuarioLocal, SessaoExpiradaError } from '../../serv
 import { enviarImagemParaCloudinary } from '../../services/uploads';
 import { adicionarAoCarrinho } from '../../services/carrinho';
 import {
+  editarAvaliacao,
+  editarComentario,
+  excluirAvaliacao,
+  excluirComentario
+} from '../../services/interacoes';
+import {
   adicionarBiblioteca,
   buscarAtividadesPerfil,
   buscarBiblioteca,
@@ -38,6 +44,7 @@ interface UsuarioData {
   itchIo: string;
   seguindo?: string[];
   seguidores?: string[];
+  verificado?: boolean;
 }
 
 type AbaPerfil = 'publicados' | 'criados' | 'participados';
@@ -143,12 +150,84 @@ function EstrelasInteracao({ nota }: { nota: number }) {
   );
 }
 
-function ItemComentarioPerfil({ comentario, autor, avatar }: {
+function IconeEditarInteracao() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function IconeExcluirInteracao() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2m3 0-1 14H6L5 6" />
+      <path d="M10 11v5m4-5v5" />
+    </svg>
+  );
+}
+
+function ItemComentarioPerfil({ comentario, autor, avatar, podeGerenciar, onSalvar, onExcluir }: {
   comentario: InteracaoComentarioApi;
   autor: string;
   avatar: string;
+  podeGerenciar: boolean;
+  onSalvar: (comentario: InteracaoComentarioApi, texto: string) => Promise<void>;
+  onExcluir: (comentario: InteracaoComentarioApi) => Promise<void>;
 }) {
   const data = formatarDataAtividade(comentario.criadoEm);
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(comentario.texto);
+  const [acaoPendente, setAcaoPendente] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const iniciarEdicao = () => {
+    setTexto(comentario.texto);
+    setErro('');
+    setEditando(true);
+  };
+
+  const cancelarEdicao = () => {
+    setTexto(comentario.texto);
+    setErro('');
+    setEditando(false);
+  };
+
+  const salvar = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const textoFinal = texto.trim();
+    if (!textoFinal) {
+      setErro('Escreva um comentário.');
+      return;
+    }
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onSalvar(comentario, textoFinal);
+      setEditando(false);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível editar o comentário.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
+
+  const excluir = async () => {
+    if (acaoPendente || !window.confirm('Excluir este comentário?')) return;
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onExcluir(comentario);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível excluir o comentário.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
 
   return (
     <article className="perfil-interacao">
@@ -163,8 +242,40 @@ function ItemComentarioPerfil({ comentario, autor, avatar }: {
         <div className="perfil-interacao-topo">
           <strong>{autor}</strong>
           {data && <span className="perfil-interacao-data">{data}</span>}
+          {comentario.editado && <span className="perfil-interacao-editado">editado</span>}
+          {podeGerenciar && !editando && (
+            <div className="perfil-interacao-acoes">
+              <button type="button" aria-label="Editar comentário" title="Editar comentário" onClick={iniciarEdicao} disabled={acaoPendente}>
+                <IconeEditarInteracao />
+              </button>
+              <button type="button" aria-label="Excluir comentário" title="Excluir comentário" onClick={excluir} disabled={acaoPendente}>
+                <IconeExcluirInteracao />
+              </button>
+            </div>
+          )}
         </div>
-        <p className="perfil-interacao-texto">{comentario.texto}</p>
+        {editando ? (
+          <form className="perfil-interacao-editor" onSubmit={salvar}>
+            <textarea
+              value={texto}
+              onChange={(event) => setTexto(event.target.value)}
+              maxLength={1000}
+              rows={3}
+              aria-label="Editar comentário"
+              autoFocus
+            />
+            {erro && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
+            <div className="perfil-interacao-editor-acoes">
+              <button type="button" onClick={cancelarEdicao} disabled={acaoPendente}>Cancelar</button>
+              <button type="submit" disabled={!texto.trim() || acaoPendente}>
+                {acaoPendente ? 'Salvando…' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="perfil-interacao-texto">{comentario.texto}</p>
+        )}
+        {erro && !editando && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
         <div className="perfil-interacao-rodape">
           <span className="perfil-interacao-metrica" title="Curtidas">
             <IconeCoracaoInteracao />
@@ -185,13 +296,73 @@ function ItemComentarioPerfil({ comentario, autor, avatar }: {
   );
 }
 
-function ItemAvaliacaoPerfil({ avaliacao, autor, avatar }: {
+function ItemAvaliacaoPerfil({ avaliacao, autor, avatar, podeGerenciar, onSalvar, onExcluir }: {
   avaliacao: InteracaoAvaliacaoApi;
   autor: string;
   avatar: string;
+  podeGerenciar: boolean;
+  onSalvar: (
+    avaliacao: InteracaoAvaliacaoApi,
+    dados: { nota: number; texto: string; satirica: boolean }
+  ) => Promise<void>;
+  onExcluir: (avaliacao: InteracaoAvaliacaoApi) => Promise<void>;
 }) {
   const data = formatarDataAtividade(avaliacao.criadoEm);
   const nota = Number.isFinite(avaliacao.nota) ? avaliacao.nota : 0;
+  const [editando, setEditando] = useState(false);
+  const [notaEdicao, setNotaEdicao] = useState(Math.max(1, Math.min(5, Math.round(nota))));
+  const [texto, setTexto] = useState(avaliacao.texto);
+  const [satirica, setSatirica] = useState(Boolean(avaliacao.satirica));
+  const [acaoPendente, setAcaoPendente] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const iniciarEdicao = () => {
+    setNotaEdicao(Math.max(1, Math.min(5, Math.round(nota))));
+    setTexto(avaliacao.texto);
+    setSatirica(Boolean(avaliacao.satirica));
+    setErro('');
+    setEditando(true);
+  };
+
+  const cancelarEdicao = () => {
+    setTexto(avaliacao.texto);
+    setErro('');
+    setEditando(false);
+  };
+
+  const salvar = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const textoFinal = texto.trim();
+    if (!textoFinal) {
+      setErro('Escreva o texto da avaliação.');
+      return;
+    }
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onSalvar(avaliacao, { nota: notaEdicao, texto: textoFinal, satirica });
+      setEditando(false);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível editar a avaliação.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
+
+  const excluir = async () => {
+    if (acaoPendente || !window.confirm('Excluir esta avaliação?')) return;
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onExcluir(avaliacao);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível excluir a avaliação.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
 
   return (
     <article className="perfil-interacao">
@@ -206,18 +377,87 @@ function ItemAvaliacaoPerfil({ avaliacao, autor, avatar }: {
         <div className="perfil-interacao-topo">
           <strong>{autor}</strong>
           {data && <span className="perfil-interacao-data">{data}</span>}
-        </div>
-        <div className="perfil-interacao-nota">
-          <EstrelasInteracao nota={nota} />
-          <span className="perfil-interacao-nota-valor">{nota.toFixed(1)}</span>
-          {avaliacao.satirica && (
-            <span className="perfil-interacao-meme">
-              <IconeMemeInteracao />
-              Esta avaliação é um meme
-            </span>
+          {podeGerenciar && !editando && (
+            <div className="perfil-interacao-acoes">
+              <button
+                type="button"
+                aria-label="Editar avaliação"
+                title="Editar avaliação"
+                onClick={iniciarEdicao}
+                disabled={acaoPendente}
+              >
+                <IconeEditarInteracao />
+              </button>
+              <button
+                type="button"
+                aria-label="Excluir avaliação"
+                title="Excluir avaliação"
+                onClick={excluir}
+                disabled={acaoPendente}
+              >
+                <IconeExcluirInteracao />
+              </button>
+            </div>
           )}
         </div>
-        <p className="perfil-interacao-texto">{avaliacao.texto}</p>
+        {editando ? (
+          <form className="perfil-interacao-editor" onSubmit={salvar}>
+            <div className="perfil-interacao-editor-estrelas" role="radiogroup" aria-label="Nota da avaliação">
+              {[1, 2, 3, 4, 5].map((indice) => (
+                <button
+                  key={indice}
+                  type="button"
+                  role="radio"
+                  aria-checked={notaEdicao === indice}
+                  aria-label={`${indice} ${indice === 1 ? 'estrela' : 'estrelas'}`}
+                  className={indice <= notaEdicao ? 'is-ativa' : ''}
+                  onClick={() => setNotaEdicao(indice)}
+                >
+                  <IconeEstrelaInteracao ativa={indice <= notaEdicao} />
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={texto}
+              onChange={(event) => setTexto(event.target.value)}
+              maxLength={2000}
+              rows={3}
+              aria-label="Editar avaliação"
+              autoFocus
+            />
+            <label className="perfil-interacao-editor-satirica">
+              <input
+                type="checkbox"
+                checked={satirica}
+                onChange={(event) => setSatirica(event.target.checked)}
+              />
+              <IconeMemeInteracao />
+              Esta avaliação é um meme
+            </label>
+            {erro && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
+            <div className="perfil-interacao-editor-acoes">
+              <button type="button" onClick={cancelarEdicao} disabled={acaoPendente}>Cancelar</button>
+              <button type="submit" disabled={!texto.trim() || acaoPendente}>
+                {acaoPendente ? 'Salvando…' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="perfil-interacao-nota">
+              <EstrelasInteracao nota={nota} />
+              <span className="perfil-interacao-nota-valor">{nota.toFixed(1)}</span>
+              {avaliacao.satirica && (
+                <span className="perfil-interacao-meme">
+                  <IconeMemeInteracao />
+                  Esta avaliação é um meme
+                </span>
+              )}
+            </div>
+            <p className="perfil-interacao-texto">{avaliacao.texto}</p>
+          </>
+        )}
+        {erro && !editando && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
         <div className="perfil-interacao-rodape">
           <span className="perfil-interacao-metrica" title="Acharam útil">
             <IconeJoinhaInteracao />
@@ -343,11 +583,11 @@ async function getCroppedImg(imageSrc: string, pixelCrop: any): Promise<Blob | n
 
 export function Perfil() {
   const navigate = useNavigate();
-  const { id } = useParams<{ id: string }>(); 
+  const { id } = useParams<{ id: string }>();
   const [loggedUser, setLoggedUser] = useState<UsuarioData | null>(null);
   const [perfilData, setPerfilData] = useState<UsuarioData | null>(null);
   const isOwner = !id || (loggedUser && id === loggedUser.id);
-
+  const isAdmin = loggedUser?.login?.toLowerCase() === 'huby.oficial@gmail.com';
   const [editandoBio, setEditandoBio] = useState(false);
   const [editandoRedes, setEditandoRedes] = useState(false);
   const [editandoMidia, setEditandoMidia] = useState(false);
@@ -382,6 +622,7 @@ export function Perfil() {
   const nomeExclusaoRef = useRef<HTMLInputElement | null>(null);
 
   const [gavetaAberta, setGavetaAberta] = useState<boolean | null>(null);
+  const [modoGaveta, setModoGaveta] = useState<'todos' | 'seguidores' | 'seguindo'>('todos');
   const [todosUsuarios, setTodosUsuarios] = useState<UsuarioData[]>([]);
   const [buscaUsuario, setBuscaUsuario] = useState('');
   const [menuAbertoId, setMenuAbertoId] = useState<string | null>(null);
@@ -391,6 +632,13 @@ export function Perfil() {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+
+  const abrirGaveta = (modo: 'todos' | 'seguidores' | 'seguindo') => {
+    setModoGaveta(modo);
+    setBuscaUsuario('');
+    setMenuAbertoId(null);
+    setGavetaAberta(true);
+  };
 
   useEffect(() => {
     const usuarioLocal = obterUsuarioLocal<UsuarioData>();
@@ -522,7 +770,7 @@ export function Perfil() {
   }, [gavetaAberta]);
 
   async function salvarNoBanco(novosDados: Partial<UsuarioData>) {
-    if (!loggedUser || !isOwner) return; 
+    if (!loggedUser || !isOwner) return;
     setSalvando(true);
     const payload = { ...loggedUser, ...novosDados };
 
@@ -552,14 +800,14 @@ export function Perfil() {
       if (resposta.ok) {
         const euAtualizado = await resposta.json();
         const jaSeguia = loggedUser.seguindo?.includes(alvoId);
-        
+
         setLoggedUser(euAtualizado);
         localStorage.setItem('huby_user', JSON.stringify(euAtualizado));
 
         if (!isOwner && perfilData && perfilData.id === alvoId) {
           setPerfilData(prev => {
             if (!prev) return prev;
-            const novosSeguidores = jaSeguia 
+            const novosSeguidores = jaSeguia
               ? (prev.seguidores || []).filter(sId => sId !== loggedUser.id)
               : [...(prev.seguidores || []), loggedUser.id];
             return { ...prev, seguidores: novosSeguidores };
@@ -567,6 +815,22 @@ export function Perfil() {
         }
       }
     } catch (error) { console.error(error); }
+  }
+
+  async function handleAlternarVerificacao() {
+    if (!loggedUser || !perfilData || !isAdmin) return;
+    try {
+      const resposta = await fetch(
+        `http://localhost:8080/api/perfil/${perfilData.id}/verificar?adminId=${loggedUser.id}`,
+        { method: 'PUT' }
+      );
+      if (resposta.ok) {
+        const perfilAtualizado = await resposta.json();
+        setPerfilData(perfilAtualizado);
+      }
+    } catch (error) {
+      console.error('Erro ao verificar perfil:', error);
+    }
   }
 
   const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>, tipo: 'avatarUrl' | 'bannerUrl') => {
@@ -623,6 +887,71 @@ export function Perfil() {
     ? estadoInteracoes.mensagem
     : null;
   const autorInteracoes = perfilData?.nomeExibicao || perfilData?.username || perfilData?.login.split('@')[0] || '';
+
+  const atualizarInteracoes = (transformar: (dados: InteracoesPerfilApi) => InteracoesPerfilApi) => {
+    setEstadoInteracoes((atual) => {
+      if (!atual.dados || atual.perfilId !== perfilData?.id) return atual;
+      return { ...atual, dados: transformar(atual.dados) };
+    });
+  };
+
+  const salvarComentarioPerfil = async (comentario: InteracaoComentarioApi, texto: string) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para editar o comentário.');
+
+    const atualizado = await editarComentario(comentario.conteudoId, comentario.id, {
+      usuarioId: loggedUser.id,
+      texto
+    });
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      comentarios: dados.comentarios.map((item) => item.id === comentario.id
+        ? { ...item, texto: atualizado.texto, editado: atualizado.editado }
+        : item)
+    }));
+  };
+
+  const removerComentarioPerfil = async (comentario: InteracaoComentarioApi) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para excluir o comentário.');
+
+    await excluirComentario(comentario.conteudoId, comentario.id, loggedUser.id);
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      comentarios: dados.comentarios.filter((item) => item.id !== comentario.id)
+    }));
+  };
+
+  const salvarAvaliacaoPerfil = async (
+    avaliacao: InteracaoAvaliacaoApi,
+    dadosAvaliacao: { nota: number; texto: string; satirica: boolean }
+  ) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para editar a avaliação.');
+
+    const atualizada = await editarAvaliacao(avaliacao.conteudoId, avaliacao.id, {
+      usuarioId: loggedUser.id,
+      ...dadosAvaliacao
+    });
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      avaliacoes: dados.avaliacoes.map((item) => item.id === avaliacao.id
+        ? {
+            ...item,
+            nota: atualizada.nota,
+            texto: atualizada.texto,
+            satirica: atualizada.satirica
+          }
+        : item)
+    }));
+  };
+
+  const removerAvaliacaoPerfil = async (avaliacao: InteracaoAvaliacaoApi) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para excluir a avaliação.');
+
+    await excluirAvaliacao(avaliacao.conteudoId, avaliacao.id, loggedUser.id);
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      avaliacoes: dados.avaliacoes.filter((item) => item.id !== avaliacao.id)
+    }));
+  };
 
   const abrirConfirmacaoExclusao = (conteudo: ConteudoApi) => {
     setConteudoParaExcluir(conteudo);
@@ -726,24 +1055,43 @@ export function Perfil() {
   if (!loggedUser || !perfilData) return null;
 
   const loggedSigoPerfil = !isOwner && loggedUser.seguindo?.includes(perfilData.id);
+  const podeGerenciarInteracoes = Boolean(isOwner && loggedUser.id === perfilData.id);
   const tentarCarregarInteracoes = () => {
     setEstadoInteracoes({ perfilId: perfilData.id, status: 'carregando', dados: null, mensagem: '' });
     setTentativaInteracoes((atual) => atual + 1);
   };
 
   const usuariosFiltrados = todosUsuarios
-    .filter((u) => u.id !== loggedUser.id)
+    .filter((u) => {
+      if (modoGaveta === 'seguindo') {
+        return (perfilData.seguindo || []).includes(u.id);
+      }
+      if (modoGaveta === 'seguidores') {
+        return (perfilData.seguidores || []).includes(u.id);
+      }
+      return u.id !== loggedUser.id;
+    })
     .filter((u) => {
       const termo = buscaUsuario.toLowerCase();
-      return (u.nomeExibicao || '').toLowerCase().includes(termo) || (u.username || '').toLowerCase().includes(termo);
+      return (
+        (u.nomeExibicao || '').toLowerCase().includes(termo) ||
+        (u.username || '').toLowerCase().includes(termo)
+      );
     });
+
+  const tituloGaveta =
+    modoGaveta === 'seguidores'
+      ? `Seguidores (${perfilData.seguidores?.length || 0})`
+      : modoGaveta === 'seguindo'
+        ? `Seguindo (${perfilData.seguindo?.length || 0})`
+        : 'Encontrar pessoas';
 
   return (
     <>
       <Navbar activeLink="perfil" />
-      
+
       <div className="perfil-wrapper">
-      
+
       {imagemParaCortar && (
         <div className="cropper-modal-overlay">
           <div className="cropper-modal-content">
@@ -777,24 +1125,34 @@ export function Perfil() {
         </button>
 
         <div className="drawer-inner">
+          <h3 className="drawer-title">{tituloGaveta}</h3>
+
           <div className="drawer-search-wrap">
-            <input type="text" placeholder="Encontre novas pessoas" value={buscaUsuario} onChange={(e) => setBuscaUsuario(e.target.value)} />
+            <input
+              type="text"
+              placeholder={modoGaveta === 'todos' ? 'Encontre novas pessoas' : 'Buscar na lista...'}
+              value={buscaUsuario}
+              onChange={(e) => setBuscaUsuario(e.target.value)}
+            />
           </div>
 
           <div className="drawer-users-list">
-            {usuariosFiltrados.length === 0 ? ( <p className="drawer-empty">Nenhum usuário encontrado.</p> ) : (
+            {usuariosFiltrados.length === 0 ? (
+              <p className="drawer-empty">Nenhum usuário encontrado.</p>
+            ) : (
               usuariosFiltrados.map((outroUser) => {
+                const isEuMesmo = outroUser.id === loggedUser.id;
                 const jaSigo = loggedUser.seguindo?.includes(outroUser.id) || false;
                 const nomeExib = outroUser.nomeExibicao || outroUser.login.split('@')[0];
                 const arrobaExib = outroUser.username || outroUser.login.split('@')[0];
 
                 return (
-                  <div 
-                    key={outroUser.id} 
+                  <div
+                    key={outroUser.id}
                     className={`drawer-user-pill ${jaSigo ? 'seguindo' : ''}`}
                     onClick={() => {
                       setGavetaAberta(false);
-                      navigate(`/perfil/${outroUser.id}`);
+                      navigate(isEuMesmo ? '/perfil' : `/perfil/${outroUser.id}`);
                     }}
                   >
                     <div className="drawer-user-left">
@@ -808,39 +1166,41 @@ export function Perfil() {
                       </div>
                     </div>
 
-                    <div className="drawer-user-actions">
-                      {!jaSigo && (
-                        <button 
-                          className="drawer-action-btn" 
-                          onClick={(e) => { e.stopPropagation(); handleAlternarSeguir(outroUser.id); }}
-                        >
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="20" y1="8" x2="20" y2="14" /><line x1="23" y1="11" x2="17" y2="11" />
-                          </svg>
-                        </button>
-                      )}
-
-                      <div className="dropdown-container">
-                        <button 
-                          className="drawer-action-btn" 
-                          onClick={(e) => { e.stopPropagation(); setMenuAbertoId(menuAbertoId === outroUser.id ? null : outroUser.id); }}
-                        >
-                          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
-                        </button>
-                        {menuAbertoId === outroUser.id && (
-                          <div className="user-options-menu" onMouseLeave={() => setMenuAbertoId(null)} onClick={(e) => e.stopPropagation()}>
-                            {jaSigo && (
-                              <button onClick={() => { handleAlternarSeguir(outroUser.id); setMenuAbertoId(null); }}>
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="23" y1="11" x2="17" y2="11" /></svg>
-                                Deixar de Seguir
-                              </button>
-                            )}
-                            <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><line x1="5.7" y1="5.7" x2="18.3" y2="18.3" /></svg> Bloquear</button>
-                            <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg> Denunciar</button>
-                          </div>
+                    {!isEuMesmo && (
+                      <div className="drawer-user-actions">
+                        {!jaSigo && (
+                          <button
+                            className="drawer-action-btn"
+                            onClick={(e) => { e.stopPropagation(); handleAlternarSeguir(outroUser.id); }}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="20" y1="8" x2="20" y2="14" /><line x1="23" y1="11" x2="17" y2="11" />
+                            </svg>
+                          </button>
                         )}
+
+                        <div className="dropdown-container">
+                          <button
+                            className="drawer-action-btn"
+                            onClick={(e) => { e.stopPropagation(); setMenuAbertoId(menuAbertoId === outroUser.id ? null : outroUser.id); }}
+                          >
+                            <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
+                          </button>
+                          {menuAbertoId === outroUser.id && (
+                            <div className="user-options-menu" onMouseLeave={() => setMenuAbertoId(null)} onClick={(e) => e.stopPropagation()}>
+                              {jaSigo && (
+                                <button onClick={() => { handleAlternarSeguir(outroUser.id); setMenuAbertoId(null); }}>
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="23" y1="11" x2="17" y2="11" /></svg>
+                                  Deixar de Seguir
+                                </button>
+                              )}
+                              <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><line x1="5.7" y1="5.7" x2="18.3" y2="18.3" /></svg> Bloquear</button>
+                              <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg> Denunciar</button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 );
               })
@@ -854,10 +1214,21 @@ export function Perfil() {
       </div>
 
       <div className="perfil-header">
-        
+
         <div className="banner-QuickActions">
           {!isOwner && (
             <>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className={`btn-verificar-perfil ${perfilData.verificado ? 'verificado' : ''}`}
+                  onClick={handleAlternarVerificacao}
+                >
+                  <img src="/selo-verificado.svg" alt="" className="verify-btn-icon" />
+                  {perfilData.verificado ? 'Verificado' : 'Verificar'}
+                </button>
+              )}
+
               {loggedSigoPerfil && (
                 <button className="btn-chat-perfil" onClick={() => navigate(`/mensagens/${perfilData.id}`)}>
                   <img src="/chat.svg" alt="Chat" className="chat-svg-icon" />
@@ -865,8 +1236,8 @@ export function Perfil() {
                 </button>
               )}
 
-              <button 
-                className={`btn-seguir-perfil ${loggedSigoPerfil ? 'seguindo' : ''}`} 
+              <button
+                className={`btn-seguir-perfil ${loggedSigoPerfil ? 'seguindo' : ''}`}
                 onClick={() => handleAlternarSeguir(perfilData.id)}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -883,7 +1254,7 @@ export function Perfil() {
             <button className="circle-action-btn" onClick={() => setEditandoMidia(!editandoMidia)}>✎</button>
           )}
 
-          <button className="circle-action-btn" onClick={() => setGavetaAberta(true)} title="Encontrar Pessoas">
+          <button className="circle-action-btn" onClick={() => abrirGaveta('todos')} title="Encontrar Pessoas">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
           </button>
         </div>
@@ -894,7 +1265,16 @@ export function Perfil() {
           ) : (
             <div className="perfil-avatar avatar-vazio"><span>{(perfilData.nomeExibicao || perfilData.login || 'H')[0].toUpperCase()}</span></div>
           )}
-          
+
+          {perfilData.verificado && (
+            <img
+              src="/selo-verificado.svg"
+              alt="Perfil verificado pela Huby"
+              title="Perfil verificado"
+              className="avatar-verified-badge"
+            />
+          )}
+
           {isOwner && editandoMidia && (
             <label className="avatar-upload-badge" title="Alterar foto">
               ✎ <input type="file" accept="image/*" onChange={(e) => onFileChange(e, 'avatarUrl')} hidden />
@@ -903,7 +1283,14 @@ export function Perfil() {
         </div>
 
         <div className="perfil-identidade">
-          <span className="perfil-stat">Seguindo <strong>{perfilData.seguindo?.length || 0}</strong></span>
+          <button
+            type="button"
+            className="perfil-stat perfil-stat-btn"
+            onClick={() => abrirGaveta('seguindo')}
+          >
+            Seguindo <strong>{perfilData.seguindo?.length || 0}</strong>
+          </button>
+
           <div className="perfil-nomes">
             {isOwner && editandoIdentidade ? (
               <div className="identidade-editor-box">
@@ -927,12 +1314,19 @@ export function Perfil() {
               </>
             )}
           </div>
-          <span className="perfil-stat"><strong>{perfilData.seguidores?.length || 0}</strong> Seguidores</span>
+
+          <button
+            type="button"
+            className="perfil-stat perfil-stat-btn"
+            onClick={() => abrirGaveta('seguidores')}
+          >
+            <strong>{perfilData.seguidores?.length || 0}</strong> Seguidores
+          </button>
         </div>
 
         {isOwner && editandoMidia && (
           <div className="midia-editor-box">
-    
+
             <h4>Atualizar Capa do Perfil</h4>
             <div className="midia-input-group">
               <label>Escolher nova imagem:</label>
@@ -956,7 +1350,7 @@ export function Perfil() {
       <div className="perfil-content-grid">
         <div className="perfil-col-esquerda">
           <div className="perfil-top-cards">
-            
+
             <div className="huby-card-wrapper">
               <div className="huby-card-header">
                 <span className="huby-pill-tag">Biografia</span>
@@ -1004,27 +1398,27 @@ export function Perfil() {
                       <img src="/instagram.svg" className="rede-svg" alt="Instagram" />
                       <span className={perfilData.instagram ? '' : 'rede-vazia'}>{perfilData.instagram || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/discord.svg" className="rede-svg" alt="Discord" />
                       <span className={perfilData.discord ? '' : 'rede-vazia'}>{perfilData.discord || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/x-twitter.svg" className="rede-svg" alt="X / Twitter" />
                       <span className={perfilData.twitter ? '' : 'rede-vazia'}>{perfilData.twitter || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/tiktok.svg" className="rede-svg" alt="TikTok" />
                       <span className={perfilData.tiktok ? '' : 'rede-vazia'}>{perfilData.tiktok || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/steam.svg" className="rede-svg" alt="Steam" />
                       <span className={perfilData.steam ? '' : 'rede-vazia'}>{perfilData.steam || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <svg className="rede-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <rect x="2" y="6" width="20" height="12" rx="2" />
@@ -1059,6 +1453,9 @@ export function Perfil() {
                       comentario={comentario}
                       autor={autorInteracoes}
                       avatar={perfilData.avatarUrl}
+                      podeGerenciar={podeGerenciarInteracoes}
+                      onSalvar={salvarComentarioPerfil}
+                      onExcluir={removerComentarioPerfil}
                     />
                   ))
                 ) : (
@@ -1086,6 +1483,9 @@ export function Perfil() {
                       avaliacao={avaliacao}
                       autor={autorInteracoes}
                       avatar={perfilData.avatarUrl}
+                      podeGerenciar={podeGerenciarInteracoes}
+                      onSalvar={salvarAvaliacaoPerfil}
+                      onExcluir={removerAvaliacaoPerfil}
                     />
                   ))
                 ) : (
