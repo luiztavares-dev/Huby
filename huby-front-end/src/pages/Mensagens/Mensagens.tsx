@@ -7,8 +7,6 @@ import { API_URL } from '../../services/home';
 import { obterUsuarioLocal } from '../../services/sessao';
 import './Mensagens.css';
 
-const WS_URL = API_URL.replace(/^http/, 'ws');
-
 interface UsuarioData {
   id: string;
   nomeExibicao: string;
@@ -127,26 +125,29 @@ export function Mensagens() {
   useEffect(() => {
     if (!loggedUser) return;
 
-    const client = new Client({
-      webSocketFactory: () => new SockJS(`${WS_URL}/ws`),
+    
+       const client = new Client({
+      webSocketFactory: () => new SockJS(`${API_URL}/ws`),
+      reconnectDelay: 5000,
       onConnect: () => {
         client.subscribe(`/topic/mensagens/${loggedUser.id}`, (mensagemRecebida) => {
           const novaMsgDoBanco = JSON.parse(mensagemRecebida.body);
-          
-          setChatAtivo(chatAtual => {
+
+          setChatAtivo((chatAtual) => {
             if (!chatAtual) return chatAtual;
 
-            const fazParteDaConversa = novaMsgDoBanco.remetenteId === chatAtual.id
-              || novaMsgDoBanco.destinatarioId === chatAtual.id;
+            const fazParteDaConversa =
+              novaMsgDoBanco.remetenteId === chatAtual.id ||
+              novaMsgDoBanco.destinatarioId === chatAtual.id;
 
             if (!fazParteDaConversa) return chatAtual;
 
-            setMensagens(prev => {
+            setMensagens((prev) => {
               const formatada = formatarMensagem(novaMsgDoBanco, loggedUser.id);
-              const existente = prev.find(m => m.id === formatada.id);
+              const existente = prev.find((m) => m.id === formatada.id);
 
               if (existente) {
-                return prev.map(m => (m.id === formatada.id ? formatada : m));
+                return prev.map((m) => (m.id === formatada.id ? formatada : m));
               }
 
               return [...prev, formatada];
@@ -155,6 +156,9 @@ export function Mensagens() {
             return chatAtual;
           });
         });
+      },
+      onStompError: (frame) => {
+        console.error('Erro STOMP:', frame.headers['message']);
       },
     });
 
