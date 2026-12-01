@@ -1383,3 +1383,51 @@
   margin-right: 2px;
   margin-top: 2px;
 }
+
+/* SELO DE VERIFICADO NO AVATAR */
+.avatar-verified-badge {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 34px;
+  z-index: 4;
+  object-fit: contain;
+  pointer-events: auto;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+}
+
+/* BOTÃO DE VERIFICAR (EXCLUSIVO ADMIN) */
+.btn-verificar-perfil {
+  background-color: var(--gray1);
+  color: var(--white);
+  border: 1px solid var(--pink);
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 20px;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-verificar-perfil:hover {
+  background-color: var(--pink);
+  transform: translateY(-2px);
+}
+
+.btn-verificar-perfil.verificado {
+  background-color: var(--pink);
+  border-color: var(--pink);
+  box-shadow: 0 4px 12px rgba(250, 41, 95, 0.25);
+}
+
+.verify-btn-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}

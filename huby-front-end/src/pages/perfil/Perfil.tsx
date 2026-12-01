@@ -23,6 +23,7 @@ interface UsuarioData {
   itchIo: string;
   seguindo?: string[];
   seguidores?: string[];
+  verificado?: boolean;
 }
 
 type AbaPerfil = 'publicados' | 'criados' | 'participados';
@@ -99,11 +100,11 @@ async function getCroppedImg(imageSrc: string, pixelCrop: any): Promise<Blob | n
 
 export function Perfil() {
   const navigate = useNavigate();
-  const { id } = useParams<{ id: string }>(); 
+  const { id } = useParams<{ id: string }>();
   const [loggedUser, setLoggedUser] = useState<UsuarioData | null>(null);
   const [perfilData, setPerfilData] = useState<UsuarioData | null>(null);
   const isOwner = !id || (loggedUser && id === loggedUser.id);
-
+  const isAdmin = loggedUser?.login?.toLowerCase() === 'huby.oficial@gmail.com';
   const [editandoBio, setEditandoBio] = useState(false);
   const [editandoRedes, setEditandoRedes] = useState(false);
   const [editandoMidia, setEditandoMidia] = useState(false);
@@ -198,7 +199,7 @@ export function Perfil() {
   }, [gavetaAberta]);
 
   async function salvarNoBanco(novosDados: Partial<UsuarioData>) {
-    if (!loggedUser || !isOwner) return; 
+    if (!loggedUser || !isOwner) return;
     setSalvando(true);
     const payload = { ...loggedUser, ...novosDados };
 
@@ -228,14 +229,14 @@ export function Perfil() {
       if (resposta.ok) {
         const euAtualizado = await resposta.json();
         const jaSeguia = loggedUser.seguindo?.includes(alvoId);
-        
+
         setLoggedUser(euAtualizado);
         localStorage.setItem('huby_user', JSON.stringify(euAtualizado));
 
         if (!isOwner && perfilData && perfilData.id === alvoId) {
           setPerfilData(prev => {
             if (!prev) return prev;
-            const novosSeguidores = jaSeguia 
+            const novosSeguidores = jaSeguia
               ? (prev.seguidores || []).filter(sId => sId !== loggedUser.id)
               : [...(prev.seguidores || []), loggedUser.id];
             return { ...prev, seguidores: novosSeguidores };
@@ -243,6 +244,22 @@ export function Perfil() {
         }
       }
     } catch (error) { console.error(error); }
+  }
+
+  async function handleAlternarVerificacao() {
+    if (!loggedUser || !perfilData || !isAdmin) return;
+    try {
+      const resposta = await fetch(
+        `http://localhost:8080/api/perfil/${perfilData.id}/verificar?adminId=${loggedUser.id}`,
+        { method: 'PUT' }
+      );
+      if (resposta.ok) {
+        const perfilAtualizado = await resposta.json();
+        setPerfilData(perfilAtualizado);
+      }
+    } catch (error) {
+      console.error('Erro ao verificar perfil:', error);
+    }
   }
 
   const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>, tipo: 'avatarUrl' | 'bannerUrl') => {
@@ -305,9 +322,9 @@ export function Perfil() {
   return (
     <>
       <Navbar activeLink="perfil" />
-      
+
       <div className="perfil-wrapper">
-      
+
       {imagemParaCortar && (
         <div className="cropper-modal-overlay">
           <div className="cropper-modal-content">
@@ -353,8 +370,8 @@ export function Perfil() {
                 const arrobaExib = outroUser.username || outroUser.login.split('@')[0];
 
                 return (
-                  <div 
-                    key={outroUser.id} 
+                  <div
+                    key={outroUser.id}
                     className={`drawer-user-pill ${jaSigo ? 'seguindo' : ''}`}
                     onClick={() => {
                       setGavetaAberta(false);
@@ -374,8 +391,8 @@ export function Perfil() {
 
                     <div className="drawer-user-actions">
                       {!jaSigo && (
-                        <button 
-                          className="drawer-action-btn" 
+                        <button
+                          className="drawer-action-btn"
                           onClick={(e) => { e.stopPropagation(); handleAlternarSeguir(outroUser.id); }}
                         >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -385,8 +402,8 @@ export function Perfil() {
                       )}
 
                       <div className="dropdown-container">
-                        <button 
-                          className="drawer-action-btn" 
+                        <button
+                          className="drawer-action-btn"
                           onClick={(e) => { e.stopPropagation(); setMenuAbertoId(menuAbertoId === outroUser.id ? null : outroUser.id); }}
                         >
                           <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
@@ -418,10 +435,21 @@ export function Perfil() {
       </div>
 
       <div className="perfil-header">
-        
+
         <div className="banner-QuickActions">
           {!isOwner && (
             <>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className={`btn-verificar-perfil ${perfilData.verificado ? 'verificado' : ''}`}
+                  onClick={handleAlternarVerificacao}
+                >
+                  <img src="/selo-verificado.svg" alt="" className="verify-btn-icon" />
+                  {perfilData.verificado ? 'Verificado' : 'Verificar'}
+                </button>
+              )}
+
               {loggedSigoPerfil && (
                 <button className="btn-chat-perfil" onClick={() => navigate(`/mensagens/${perfilData.id}`)}>
                   <img src="/chat.svg" alt="Chat" className="chat-svg-icon" />
@@ -429,8 +457,8 @@ export function Perfil() {
                 </button>
               )}
 
-              <button 
-                className={`btn-seguir-perfil ${loggedSigoPerfil ? 'seguindo' : ''}`} 
+              <button
+                className={`btn-seguir-perfil ${loggedSigoPerfil ? 'seguindo' : ''}`}
                 onClick={() => handleAlternarSeguir(perfilData.id)}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -458,7 +486,16 @@ export function Perfil() {
           ) : (
             <div className="perfil-avatar avatar-vazio"><span>{(perfilData.nomeExibicao || perfilData.login || 'H')[0].toUpperCase()}</span></div>
           )}
-          
+
+          {perfilData.verificado && (
+            <img
+              src="/selo-verificado.svg"
+              alt="Perfil verificado pela Huby"
+              title="Perfil verificado"
+              className="avatar-verified-badge"
+            />
+          )}
+
           {isOwner && editandoMidia && (
             <label className="avatar-upload-badge" title="Alterar foto">
               ✎ <input type="file" accept="image/*" onChange={(e) => onFileChange(e, 'avatarUrl')} hidden />
@@ -496,7 +533,7 @@ export function Perfil() {
 
         {isOwner && editandoMidia && (
           <div className="midia-editor-box">
-    
+
             <h4>Atualizar Capa do Perfil</h4>
             <div className="midia-input-group">
               <label>Escolher nova imagem:</label>
@@ -520,7 +557,7 @@ export function Perfil() {
       <div className="perfil-content-grid">
         <div className="perfil-col-esquerda">
           <div className="perfil-top-cards">
-            
+
             <div className="huby-card-wrapper">
               <div className="huby-card-header">
                 <span className="huby-pill-tag">Biografia</span>
@@ -568,27 +605,27 @@ export function Perfil() {
                       <img src="/instagram.svg" className="rede-svg" alt="Instagram" />
                       <span className={perfilData.instagram ? '' : 'rede-vazia'}>{perfilData.instagram || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/discord.svg" className="rede-svg" alt="Discord" />
                       <span className={perfilData.discord ? '' : 'rede-vazia'}>{perfilData.discord || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/x-twitter.svg" className="rede-svg" alt="X / Twitter" />
                       <span className={perfilData.twitter ? '' : 'rede-vazia'}>{perfilData.twitter || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/tiktok.svg" className="rede-svg" alt="TikTok" />
                       <span className={perfilData.tiktok ? '' : 'rede-vazia'}>{perfilData.tiktok || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <img src="/steam.svg" className="rede-svg" alt="Steam" />
                       <span className={perfilData.steam ? '' : 'rede-vazia'}>{perfilData.steam || '...'}</span>
                     </div>
-                    
+
                     <div className="rede-item">
                       <svg className="rede-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <rect x="2" y="6" width="20" height="12" rx="2" />

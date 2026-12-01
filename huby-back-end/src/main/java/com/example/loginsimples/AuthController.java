@@ -307,4 +307,31 @@ public class AuthController {
         usuario.getBibliotecaIds().remove(jogoId);
         return ResponseEntity.ok(repository.save(usuario));
     }
+
+    @PutMapping("/perfil/{alvoId}/verificar")
+    public ResponseEntity<?> alternarVerificacao(
+            @PathVariable String alvoId,
+            @RequestParam String adminId) {
+
+        Optional<Usuario> optAdmin = repository.findById(adminId);
+        if (optAdmin.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Admin não encontrado.");
+        }
+
+        Usuario admin = optAdmin.get();
+        if (admin.getLogin() == null || !admin.getLogin().equalsIgnoreCase("huby.oficial@gmail.com")) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Apenas a conta oficial pode verificar perfis.");
+        }
+
+        Optional<Usuario> optAlvo = repository.findById(alvoId);
+        if (optAlvo.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Perfil não encontrado.");
+        }
+
+        Usuario alvo = optAlvo.get();
+        alvo.setVerificado(!alvo.isVerificado());
+        Usuario salvo = repository.save(alvo);
+
+        return ResponseEntity.ok(salvo);
+    }
 }

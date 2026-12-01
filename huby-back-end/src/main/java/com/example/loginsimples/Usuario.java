@@ -92,4 +92,14 @@ public class Usuario {
 
     public List<String> getComprasIds() { return comprasIds; }
     public void setComprasIds(List<String> comprasIds) { this.comprasIds = comprasIds; }
+
+    private boolean verificado = false;
+
+    public boolean isVerificado() {
+    return verificado;
+    }
+
+    public void setVerificado(boolean verificado) {
+    this.verificado = verificado;
+    }
 }
