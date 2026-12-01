@@ -1,6 +1,7 @@
 import './Home.css'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 
 import BarraDePesquisa from '../../components/searchBar/SearchBar'
@@ -194,9 +195,39 @@ function PlatformIcon({ type }: { type: 'website' | 'mobile' | 'pc' }) {
 }
 
 const platformLabels: Record<'website' | 'mobile' | 'pc', string> = {
-    pc: 'PC',
-    website: 'Navegador',
-    mobile: 'Celular'
+    pc: 'Jogo criado para PC.',
+    website: 'Jogo criado para navegador.',
+    mobile: 'Jogo criado para celular.'
+}
+
+type PlataformaJogo = keyof typeof platformLabels
+
+type TooltipJogo = {
+    texto: string
+    tag: string | null
+    plataforma: PlataformaJogo | null
+    alvo: HTMLElement
+    larguraMaxima: number
+    left: number
+    top: number
+    acima: boolean
+}
+
+function posicionarTooltip(alvo: HTMLElement, larguraMaxima: number) {
+    const caixa = alvo.getBoundingClientRect()
+    const margem = 12
+    const largura = Math.min(larguraMaxima, window.innerWidth - margem * 2)
+    const left = Math.max(margem, Math.min(caixa.left, window.innerWidth - largura - margem))
+    const alturaEstimada = 128
+    const cabeAbaixo = caixa.bottom + 8 + alturaEstimada <= window.innerHeight - margem
+    const cabeAcima = caixa.top - 8 - alturaEstimada >= margem
+    const acima = !cabeAbaixo && cabeAcima
+
+    return {
+        left,
+        top: acima ? caixa.top - 8 : cabeAbaixo ? caixa.bottom + 8 : margem,
+        acima
+    }
 }
 
 function Stars({ score }: { score: number }) {
@@ -216,11 +247,45 @@ function GameCard({ game, isSelected, onSelect }: {
     isSelected: boolean
     onSelect: (game: HomeGame) => void
 }) {
-    const [activeTag, setActiveTag] = useState<{ tag: string; descricao: string } | null>(null)
+    const [tooltip, setTooltip] = useState<TooltipJogo | null>(null)
+    const tooltipId = `game-card-tooltip-${game.id}`
 
-    const showTag = (tag: string) => {
-        setActiveTag({ tag, descricao: getCategoriaInfo(tag) })
+    const showTooltip = (
+        texto: string,
+        alvo: HTMLElement,
+        tag: string | null,
+        plataforma: PlataformaJogo | null,
+        larguraMaxima: number
+    ) => {
+        setTooltip({
+            texto,
+            tag,
+            plataforma,
+            alvo,
+            larguraMaxima,
+            ...posicionarTooltip(alvo, larguraMaxima)
+        })
     }
+
+    const tooltipAlvo = tooltip?.alvo
+    const tooltipLargura = tooltip?.larguraMaxima
+
+    useEffect(() => {
+        if (!tooltipAlvo || tooltipLargura === undefined) return
+
+        const reposicionar = () => {
+            setTooltip((atual) => atual?.alvo === tooltipAlvo
+                ? { ...atual, ...posicionarTooltip(tooltipAlvo, tooltipLargura) }
+                : atual)
+        }
+
+        window.addEventListener('resize', reposicionar)
+        window.addEventListener('scroll', reposicionar, true)
+        return () => {
+            window.removeEventListener('resize', reposicionar)
+            window.removeEventListener('scroll', reposicionar, true)
+        }
+    }, [tooltipAlvo, tooltipLargura])
 
     const isJogo = game.tipo === 'JOGO'
     const participantes = formatarParticipantes(game.participantes)
@@ -268,14 +333,27 @@ function GameCard({ game, isSelected, onSelect }: {
                         <button
                             key={`${game.id}-${tag}`}
                             type="button"
-                            className={`game-card-tag ${activeTag?.tag === tag ? 'is-active' : ''}`}
-                            onMouseEnter={() => showTag(tag)}
-                            onMouseLeave={() => setActiveTag(null)}
-                            onFocus={() => showTag(tag)}
-                            onBlur={() => setActiveTag(null)}
+                            className={`game-card-tag ${tooltip?.tag === tag ? 'is-active' : ''}`}
+                            aria-describedby={tooltip?.tag === tag ? tooltipId : undefined}
+                            onMouseEnter={(event) => showTooltip(
+                                getCategoriaInfo(tag),
+                                event.currentTarget,
+                                tag,
+                                null,
+                                280
+                            )}
+                            onMouseLeave={() => setTooltip(null)}
+                            onFocus={(event) => showTooltip(
+                                getCategoriaInfo(tag),
+                                event.currentTarget,
+                                tag,
+                                null,
+                                280
+                            )}
+                            onBlur={() => setTooltip(null)}
                             onClick={(event) => {
                                 event.stopPropagation()
-                                showTag(tag)
+                                showTooltip(getCategoriaInfo(tag), event.currentTarget, tag, null, 280)
                             }}
                         >
                             {tag}
@@ -285,20 +363,52 @@ function GameCard({ game, isSelected, onSelect }: {
                     {game.platforms.length > 0 && (
                         <span className="game-card-platforms">
                             {game.platforms.map((platform) => (
-                                <span key={platform} title={platformLabels[platform]} aria-label={platformLabels[platform]}>
+                                <span
+                                    key={platform}
+                                    className="game-card-platform"
+                                    role="img"
+                                    tabIndex={0}
+                                    aria-label={platformLabels[platform]}
+                                    aria-describedby={tooltip?.plataforma === platform ? tooltipId : undefined}
+                                    onMouseEnter={(event) => showTooltip(
+                                        platformLabels[platform],
+                                        event.currentTarget,
+                                        null,
+                                        platform,
+                                        220
+                                    )}
+                                    onMouseLeave={() => setTooltip(null)}
+                                    onFocus={(event) => showTooltip(
+                                        platformLabels[platform],
+                                        event.currentTarget,
+                                        null,
+                                        platform,
+                                        220
+                                    )}
+                                    onBlur={() => setTooltip(null)}
+                                >
                                     <PlatformIcon type={platform} />
                                 </span>
                             ))}
                         </span>
                     )}
                 </div>
-
-                <div className={`game-card-tooltip ${activeTag ? 'is-open' : ''}`}>
-                    <div className="game-card-tooltip-clip">
-                        <p>{activeTag?.descricao}</p>
-                    </div>
-                </div>
             </div>
+            {tooltip && createPortal(
+                <div
+                    id={tooltipId}
+                    className={`game-card-tooltip-popover ${tooltip.tag ? 'is-category' : 'is-platform'} ${tooltip.acima ? 'is-above' : ''}`}
+                    role="tooltip"
+                    style={{
+                        left: tooltip.left,
+                        top: tooltip.top,
+                        maxWidth: tooltip.larguraMaxima
+                    }}
+                >
+                    {tooltip.texto}
+                </div>,
+                document.body
+            )}
         </article>
     )
 }

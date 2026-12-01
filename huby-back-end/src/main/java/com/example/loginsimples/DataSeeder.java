@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -25,11 +26,33 @@ public class DataSeeder implements CommandLineRunner {
     private final ConteudoRepository repository;
     private final FuncaoEquipeRepository funcaoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final EquipeRepository equipeRepository;
 
     @Value("${huby.seed.enabled:true}")
     private boolean seedEnabled;
 
     private static final List<String> CARGOS_SEED = List.of("DONO", "ADMIN", "MEMBRO", "MEMBRO");
+    private static final List<String> EVENTOS_COM_INSCRICOES_DEMO = List.of(
+            "jam-polvo-2026-03",
+            "jam-global-2026",
+            "jam-brasil-2026",
+            "evento-insperarte",
+            "evento-devs-independentes",
+            "evento-mostra-jundu",
+            "evento-pixel-fest",
+            "jam-da-mare-2026",
+            "jam-ludum-dare-60"
+    );
+    private static final List<String> NOMES_EQUIPES_DEMO = List.of(
+            "Maré Criativa", "Ponto de Partida", "Nuvem de Pixels", "Quati Cósmico", "Pixel & Prosa"
+    );
+    private static final List<String> FUNCOES_DEMO = List.of(
+            "Programador", "Game Designer", "Artista 2D", "Roteirista", "Compositor"
+    );
+    private static final List<String> EXPERIENCIAS_DEMO = List.of(
+            "INICIANTE", "INTERMEDIARIO", "AVANCADO"
+    );
+    private static final int LIMITE_EQUIPES_DEMO = 5;
 
     private static final String[] PEDIDOS_SEED = {
             "Estou procurando gente pra testar meu jogo e quero ajudar nos outros também.",
@@ -78,7 +101,11 @@ public class DataSeeder implements CommandLineRunner {
             Map.entry("jogo-cartas-de-marte", 28),
             Map.entry("comunidade-coletivo-polvo", 60),
             Map.entry("comunidade-ggj-brasil", 120),
-            Map.entry("comunidade-huby-devs", 90)
+            Map.entry("comunidade-huby-devs", 90),
+            Map.entry("comunidade-pixel-a-pixel", 6),
+            Map.entry("comunidade-narrativas-interativas", 9),
+            Map.entry("comunidade-indie-web-brasil", 12),
+            Map.entry("comunidade-acessibilidade-jogos", 15)
     );
 
     private record JanelaDemo(int inicio, int fim) {
@@ -86,10 +113,12 @@ public class DataSeeder implements CommandLineRunner {
 
     public DataSeeder(ConteudoRepository repository,
                       FuncaoEquipeRepository funcaoRepository,
-                      UsuarioRepository usuarioRepository) {
+                      UsuarioRepository usuarioRepository,
+                      EquipeRepository equipeRepository) {
         this.repository = repository;
         this.funcaoRepository = funcaoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.equipeRepository = equipeRepository;
     }
 
     @Override
@@ -160,7 +189,143 @@ public class DataSeeder implements CommandLineRunner {
             sincronizarDadosDemo(seeds);
         }
 
+        semearInscricoesDemo();
         semearComunidades();
+    }
+
+    void semearInscricoesDemo() {
+        List<Usuario> usuarios = new ArrayList<>(usuarioRepository.findAll());
+        usuarios.removeIf(usuario -> usuario.getId() == null
+                || usuario.getUsername() == null
+                || usuario.getUsername().trim().length() < 2
+                || usuario.getUsername().trim().length() > 30);
+        usuarios.sort(Comparator.comparing(usuario -> usuario.getId()));
+
+        if (usuarios.isEmpty()) {
+            return;
+        }
+
+        for (String eventoId : EVENTOS_COM_INSCRICOES_DEMO) {
+            Optional<Conteudo> encontrado = repository.findById(eventoId);
+            if (encontrado.isEmpty()) {
+                continue;
+            }
+
+            Conteudo evento = encontrado.get();
+            if (evento.getTipo() != TipoConteudo.EVENTO && evento.getTipo() != TipoConteudo.GAME_JAM) {
+                continue;
+            }
+
+            List<Equipe> existentes = equipeRepository.findByEventoIdOrderByCriadoEmDesc(eventoId);
+            List<Equipe> equipes = new ArrayList<>(existentes);
+            if (equipes.size() >= LIMITE_EQUIPES_DEMO) {
+                continue;
+            }
+
+            Set<String> usernamesInscritos = new HashSet<>();
+            Set<String> idsEquipes = new HashSet<>();
+            Set<String> nomesEquipes = new HashSet<>();
+            for (Equipe equipe : equipes) {
+                if (equipe.getId() != null) {
+                    idsEquipes.add(equipe.getId());
+                }
+                if (equipe.getNome() != null) {
+                    nomesEquipes.add(equipe.getNome().trim().toLowerCase(Locale.ROOT));
+                }
+                if (equipe.getIntegrantes() == null) {
+                    continue;
+                }
+                for (IntegranteEquipe integrante : equipe.getIntegrantes()) {
+                    if (integrante == null || integrante.getNomeUsuario() == null
+                            || "RECUSADO".equalsIgnoreCase(integrante.getStatus())) {
+                        continue;
+                    }
+                    usernamesInscritos.add(integrante.getNomeUsuario().trim().toLowerCase(Locale.ROOT));
+                }
+            }
+
+            Set<String> usernamesDisponiveis = new HashSet<>();
+            List<Usuario> disponiveis = new ArrayList<>(usuarios.stream()
+                    .filter(usuario -> usernamesDisponiveis.add(
+                            usuario.getUsername().trim().toLowerCase(Locale.ROOT)))
+                    .filter(usuario -> !usernamesInscritos.contains(
+                            usuario.getUsername().trim().toLowerCase(Locale.ROOT)))
+                    .toList());
+
+            String modelo = evento.getModeloEquipe() == null || evento.getModeloEquipe().isBlank()
+                    ? "COMUM" : evento.getModeloEquipe().trim().toUpperCase(Locale.ROOT);
+            if (!List.of("COMUM", "SURPRESA", "INDIVIDUAL").contains(modelo)) {
+                modelo = "COMUM";
+            }
+
+            int minimoIntegrantes = "COMUM".equals(modelo) ? 2 : 1;
+            int tamanhoMaximo = Math.max(2, evento.getTamanhoEquipe() == null ? 4 : evento.getTamanhoEquipe());
+            int equipesRestantes = LIMITE_EQUIPES_DEMO - equipes.size();
+            int tamanhoEquipe = "COMUM".equals(modelo)
+                    ? Math.min(tamanhoMaximo, Math.max(minimoIntegrantes, disponiveis.size() / equipesRestantes))
+                    : 1;
+
+            while (equipes.size() < LIMITE_EQUIPES_DEMO
+                    && disponiveis.size() >= minimoIntegrantes) {
+                int quantidadeIntegrantes = Math.min(tamanhoEquipe, disponiveis.size());
+                if (quantidadeIntegrantes < minimoIntegrantes) {
+                    break;
+                }
+
+                int numeroEquipe = equipes.size() + 1;
+                String idEquipe = "seed-equipe-" + eventoId + "-" + numeroEquipe;
+                while (idsEquipes.contains(idEquipe)) {
+                    numeroEquipe++;
+                    idEquipe = "seed-equipe-" + eventoId + "-" + numeroEquipe;
+                }
+
+                List<IntegranteEquipe> integrantes = new ArrayList<>();
+                List<Usuario> lideres = new ArrayList<>(disponiveis.subList(0, quantidadeIntegrantes));
+                disponiveis.subList(0, quantidadeIntegrantes).clear();
+                for (int i = 0; i < lideres.size(); i++) {
+                    Usuario usuario = lideres.get(i);
+                    String avatar = avatarDe(usuario);
+                    integrantes.add(new IntegranteEquipe(
+                            usuario.getUsername().trim(),
+                            FUNCOES_DEMO.get((i + equipes.size()) % FUNCOES_DEMO.size()),
+                            avatar));
+                }
+
+                Usuario lider = lideres.get(0);
+                String usernameLider = lider.getUsername().trim();
+                String nomeEquipe = "COMUM".equals(modelo)
+                        ? NOMES_EQUIPES_DEMO.get((numeroEquipe - 1) % NOMES_EQUIPES_DEMO.size())
+                        : "SURPRESA".equals(modelo)
+                                ? "Inscrição Surpresa - " + usernameLider
+                                : usernameLider;
+                if ("COMUM".equals(modelo)) {
+                    String nomeBase = nomeEquipe;
+                    int sufixo = 2;
+                    while (!nomesEquipes.add(nomeEquipe.toLowerCase(Locale.ROOT))) {
+                        nomeEquipe = nomeBase + " " + sufixo++;
+                    }
+                }
+                Equipe equipe = new Equipe();
+                equipe.setId(idEquipe);
+                equipe.setEventoId(eventoId);
+                equipe.setNome(nomeEquipe);
+                equipe.setLiderId(lider.getId());
+                equipe.setExperiencia(EXPERIENCIAS_DEMO.get((numeroEquipe - 1) % EXPERIENCIAS_DEMO.size()));
+                equipe.setModelo(modelo);
+                equipe.setAvatar(avatarDe(lider));
+                equipe.setImagem(avatarDe(lider));
+                equipe.setAbertaParaSolicitacoes("COMUM".equals(modelo)
+                        && integrantes.size() < tamanhoMaximo);
+                equipe.setAguardandoSorteio("SURPRESA".equals(modelo));
+                equipe.setIntegrantes(integrantes);
+                equipe.setCriadoEm(LocalDate.now().minusDays(numeroEquipe));
+
+                equipeRepository.save(equipe);
+                equipes.add(equipe);
+                idsEquipes.add(idEquipe);
+                nomesEquipes.add(nomeEquipe.toLowerCase(Locale.ROOT));
+            }
+        }
     }
 
     /**
@@ -927,7 +1092,31 @@ public class DataSeeder implements CommandLineRunner {
                         "Comunidade de desenvolvedores, artistas e testers do Huby.",
                         "Um espaço para divulgar devlogs, pedir feedback, encontrar colaboradores e acompanhar as novidades da cena independente.",
                         "/imagem-insperarte.jpg", LocalDate.of(2026, 9, 15), "Online", 850, 74, false,
-                        List.of("INDIE", "NETWORKING"))
+                        List.of("INDIE", "NETWORKING")),
+
+                comunidade("comunidade-pixel-a-pixel", "Pixel a Pixel", "Pixel a Pixel",
+                        "Um espaço para artistas e devs compartilharem pixel art, técnicas e feedback.",
+                        "Comunidade para criar sprites, cenários e animações em pixel art. Compartilhe estudos, peça feedback e encontre pessoas para colaborar em jogos retrô.",
+                        "/capas/jogo-arquivo-07.svg", LocalDate.now().minusDays(6), "Online", 420, 78, false,
+                        List.of("PIXEL ART", "ARTE", "INDIE")),
+
+                comunidade("comunidade-narrativas-interativas", "Narrativas Interativas", "Narrativas Interativas",
+                        "Roteiristas e devs exploram histórias que respondem às escolhas de quem joga.",
+                        "Um ponto de encontro para escrever diálogos, testar ramificações narrativas e trocar referências sobre histórias interativas em jogos.",
+                        "/capas/jogo-linha-de-mare.svg", LocalDate.now().minusDays(9), "Online", 315, 81, false,
+                        List.of("NARRATIVO", "ROTEIRO", "INDIE")),
+
+                comunidade("comunidade-indie-web-brasil", "Indie Web Brasil", "Indie Web Brasil",
+                        "Jogos independentes feitos para jogar direto no navegador.",
+                        "Desenvolvedores compartilham protótipos web, dicas de publicação e oportunidades para testar jogos sem precisar instalar nada.",
+                        "/capas/jogo-piquenique-sideral.svg", LocalDate.now().minusDays(12), "Brasil", 570, 83, false,
+                        List.of("NAVEGADOR", "DESENVOLVIMENTO", "INDIE")),
+
+                comunidade("comunidade-acessibilidade-jogos", "Acessibilidade em Jogos", "Acessibilidade em Jogos",
+                        "Uma comunidade para tornar jogos mais acessíveis a diferentes pessoas.",
+                        "Espaço para discutir acessibilidade desde o protótipo: controles, leitura, contraste, legendas, opções de dificuldade e testes com a comunidade.",
+                        "/capas/jogo-jardim-de-vidro.svg", LocalDate.now().minusDays(15), "Online", 260, 88, false,
+                        List.of("ACESSIBILIDADE", "DESIGN", "COMUNIDADE"))
         ));
 
         Map<String, Integer> tamanhosEquipe = Map.of(
