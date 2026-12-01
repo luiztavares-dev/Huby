@@ -16,9 +16,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Popula a coleção de conteúdos com dados fictícios.
- * Na primeira execução salva todos os documentos; nas seguintes, adiciona os que
- * faltam e completa os detalhes de eventos e comunidades criados antes do recurso existir.
+ * Popula a coleção de conteúdos com comunidades de demonstração e remove o catálogo
+ * antigo de jogos e eventos fictícios.
  */
 @Component
 public class DataSeeder implements CommandLineRunner {
@@ -129,7 +128,11 @@ public class DataSeeder implements CommandLineRunner {
 
         semearFuncoes();
 
-        List<Conteudo> seeds = montarSeeds();
+        List<Conteudo> todosSeeds = montarSeeds();
+        removerCatalogoDemo(todosSeeds);
+        List<Conteudo> seeds = todosSeeds.stream()
+                .filter(conteudo -> conteudo.getTipo() == TipoConteudo.COMUNIDADE)
+                .toList();
 
         if (repository.count() == 0) {
             repository.saveAll(seeds);
@@ -191,6 +194,34 @@ public class DataSeeder implements CommandLineRunner {
 
         semearInscricoesDemo();
         semearComunidades();
+    }
+
+    void removerCatalogoDemo(List<Conteudo> seeds) {
+        for (Conteudo seed : seeds) {
+            TipoConteudo tipo = seed.getTipo();
+            if (tipo != TipoConteudo.JOGO && tipo != TipoConteudo.EVENTO && tipo != TipoConteudo.GAME_JAM) {
+                continue;
+            }
+
+            repository.findById(seed.getId())
+                    .filter(existente -> existente.getTipo() == tipo)
+                    .ifPresent(existente -> {
+                        if (tipo == TipoConteudo.EVENTO || tipo == TipoConteudo.GAME_JAM) {
+                            String prefixoEquipeDemo = "seed-equipe-" + seed.getId() + "-";
+                            List<Equipe> equipesDemo = equipeRepository
+                                    .findByEventoIdOrderByCriadoEmDesc(seed.getId())
+                                    .stream()
+                                    .filter(equipe -> equipe.getId() != null
+                                            && equipe.getId().startsWith(prefixoEquipeDemo))
+                                    .toList();
+                            if (!equipesDemo.isEmpty()) {
+                                equipeRepository.deleteAll(equipesDemo);
+                            }
+                        }
+
+                        repository.delete(existente);
+                    });
+        }
     }
 
     void semearInscricoesDemo() {
