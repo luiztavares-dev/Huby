@@ -13,6 +13,7 @@ import categoriesData from '../../data/DadosCategories.json'
 import type { EventoApi } from '../../services/eventos'
 import { buscarCarrosseisHome, linkJogoValido, type CarrosselApi, type ConteudoApi } from '../../services/home'
 import { usuarioLogado } from '../../services/sessao'
+import { aoFalharImagem, imagemSegura } from '../../utils/imagem'
 import {
     adicionarBiblioteca,
     buscarBiblioteca,
@@ -240,7 +241,7 @@ function GameCard({ game, isSelected, onSelect }: {
             }}
         >
             <div className="game-card-image">
-                <img src={game.image} alt={game.title} />
+                <img src={imagemSegura(game.image)} alt={game.title} onError={aoFalharImagem} />
             </div>
 
             <div className="game-card-body">

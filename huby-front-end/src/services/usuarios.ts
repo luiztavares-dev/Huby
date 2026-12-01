@@ -1,4 +1,5 @@
 import { API_URL, type ConteudoApi } from './home'
+import type { TipoConteudo } from '../types/conteudo'
 
 export type UsuarioResumoApi = {
     id: string
@@ -54,6 +55,57 @@ export async function buscarAtividadesPerfil(
         criados: dados?.criados ?? [],
         publicados: dados?.publicados ?? [],
         participados: dados?.participados ?? []
+    }
+}
+
+export type InteracaoComentarioApi = {
+    id: string
+    texto: string
+    curtidas: number
+    editado?: boolean | null
+    criadoEm?: string | null
+    respostas: number
+    conteudoId: string
+    conteudoTitulo: string
+    conteudoTipo: TipoConteudo
+    conteudoImagem: string
+}
+
+export type InteracaoAvaliacaoApi = {
+    id: string
+    nota: number
+    texto: string
+    curtidas: number
+    satirica?: boolean | null
+    criadoEm?: string | null
+    votosCima: number
+    votosBaixo: number
+    conteudoId: string
+    conteudoTitulo: string
+    conteudoTipo: TipoConteudo
+    conteudoImagem: string
+}
+
+export type InteracoesPerfilApi = {
+    comentarios: InteracaoComentarioApi[]
+    avaliacoes: InteracaoAvaliacaoApi[]
+}
+
+/** Comentários e avaliações que o usuário publicou em jogos, eventos e jams. */
+export async function buscarInteracoesPerfil(
+    usuarioId: string,
+    signal?: AbortSignal
+): Promise<InteracoesPerfilApi> {
+    const resposta = await fetch(`${API_URL}/api/perfil/${encodeURIComponent(usuarioId)}/interacoes`, { signal })
+
+    if (!resposta.ok) {
+        throw new Error(`Não foi possível carregar os comentários e avaliações (HTTP ${resposta.status}).`)
+    }
+
+    const dados = await resposta.json() as Partial<InteracoesPerfilApi> | null
+    return {
+        comentarios: dados?.comentarios ?? [],
+        avaliacoes: dados?.avaliacoes ?? []
     }
 }
 

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-label="Mapa de Areia">
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="hsl(38, 42%, 10%)"/>
+      <stop offset="0.55" stop-color="hsl(80, 38%, 15%)"/>
+      <stop offset="1" stop-color="hsl(38, 52%, 24%)"/>
+    </linearGradient>
+    <radialGradient id="brilho" cx="0.82" cy="0.18" r="0.85">
+      <stop offset="0" stop-color="hsl(80, 90%, 62%)" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="hsl(80, 90%, 62%)" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grade" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="675" fill="url(#fundo)"/>
+  <rect width="1200" height="675" fill="url(#grade)"/>
+  <rect width="1200" height="675" fill="url(#brilho)"/>
+  <circle cx="985" cy="150" r="235" fill="hsl(80, 85%, 60%)" opacity="0.14"/>
+  <circle cx="985" cy="150" r="150" fill="none" stroke="hsl(80, 85%, 70%)" stroke-opacity="0.25" stroke-width="2"/>
+  <path d="M690 675 L1010 300 L1200 300 L1200 675 Z" fill="rgba(0,0,0,0.22)"/>
+  <text x="84" y="104" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="24" font-weight="800" fill="hsl(80, 90%, 72%)" letter-spacing="8">HUBY</text>
+  <text x="84" y="142" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.55)" letter-spacing="3">CATÁLOGO INDEPENDENTE</text>
+  <text x="84" y="340" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="68" font-weight="800" fill="#ffffff" letter-spacing="-1.5">Mapa de Areia</text>
+  <text x="84" y="520" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="28" font-weight="600" fill="rgba(255,255,255,0.72)">Duna Digital</text>
+  <rect x="84" y="556" width="194" height="44" rx="22" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+  <text x="181" y="584" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="rgba(255,255,255,0.88)" letter-spacing="1.5">ESTRATÉGIA</text>
+  <rect x="0" y="651" width="1200" height="24" fill="hsl(80, 90%, 58%)" opacity="0.85"/>
+</svg>

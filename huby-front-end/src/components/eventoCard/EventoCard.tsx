@@ -1,5 +1,6 @@
 import type { EventoApi } from '../../services/eventos'
-import { formatarMoeda } from '../../utils/fasesEvento'
+import { formatarMoeda, inscricoesAbertas } from '../../utils/fasesEvento'
+import { aoFalharImagem, imagemSegura } from '../../utils/imagem'
 import './EventoCard.css'
 
 export function categoriaDoEvento(evento: EventoApi) {
@@ -42,6 +43,12 @@ export function CartaoEvento({ evento, onAbrir, isSelected = false }: {
     const premio = evento.premios?.[0]
     const valorPremio = formatarMoeda(premio?.valor)
     const inscricoesAte = evento.inscricoesFim ?? evento.inscricoesAte
+    const abertas = inscricoesAbertas(evento)
+    const encerrado = Boolean(evento.dataFim)
+        && new Date(evento.dataFim!.includes('T') ? evento.dataFim! : `${evento.dataFim}T23:59:59`) < new Date()
+    const situacaoInscricao = abertas
+        ? (inscricoesAte ? `Até ${dataNumerica(inscricoesAte)}` : 'Abertas')
+        : encerrado ? 'Evento encerrado' : 'Inscrições encerradas'
 
     return (
         <article
@@ -59,7 +66,7 @@ export function CartaoEvento({ evento, onAbrir, isSelected = false }: {
             }}
         >
             <div className="evento-card-media">
-                <img src={evento.imagem || '/imagem-polvojam.jpg'} alt="" loading="lazy" />
+                <img src={imagemSegura(evento.imagem)} alt="" loading="lazy" onError={aoFalharImagem} />
             </div>
 
             <span className="evento-card-tag">{categoriaDoEvento(evento)}</span>
@@ -72,7 +79,7 @@ export function CartaoEvento({ evento, onAbrir, isSelected = false }: {
                     <strong>{evento.participantes?.toLocaleString('pt-BR') ?? '0'}</strong>
                 </div>
                 <div className="evento-card-inscricao-base">
-                    <small>{inscricoesAte ? `Até ${dataNumerica(inscricoesAte)}` : 'Abertas'}</small>
+                    <small>{situacaoInscricao}</small>
                     <span className="evento-card-inscritos">inscritos</span>
                 </div>
             </div>

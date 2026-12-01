@@ -90,17 +90,24 @@ public class EventosController {
         LocalDate hoje = LocalDate.now();
 
         List<Conteudo> todos = conteudoRepository.findByTipoInOrderByDataInicioAsc(TIPOS_EVENTO);
+        List<Conteudo> ativos = todos.stream()
+                .filter(conteudo -> conteudo.getDataFim() == null
+                        || !conteudo.getDataFim().isBefore(hoje))
+                .toList();
 
-        List<Conteudo> comPrazo = todos.stream()
+        List<Conteudo> comPrazo = ativos.stream()
                 .filter(PeriodoEvento::inscricoesAbertas)
                 .sorted(Comparator.comparing(PeriodoEvento::fimInscricoes,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
 
-        List<Conteudo> inscricoes = completar(comPrazo, todos, LIMITE_INSCRICOES);
-        List<Conteudo> destaques = montarDestaques(todos, hoje);
-        List<Conteudo> gameJams = limitar(
-                conteudoRepository.findByTipoOrderByDataInicioDesc(TipoConteudo.GAME_JAM), LIMITE_JAMS);
+        List<Conteudo> inscricoes = limitar(comPrazo, LIMITE_INSCRICOES);
+        if (inscricoes.isEmpty()) {
+            inscricoes = limitar(ativos, LIMITE_INSCRICOES);
+        }
+
+        List<Conteudo> destaques = montarDestaques(ativos, todos, hoje);
+        List<Conteudo> gameJams = montarGameJams(hoje);
 
         return new EventosDTO(
                 eventoService.apresentar(destaques),
@@ -222,11 +229,42 @@ public class EventosController {
         evento.setTags(dto.tags() == null ? new ArrayList<>() : dto.tags());
         evento.setRegras(dto.regras() == null ? new ArrayList<>() : dto.regras());
         evento.setPremios(normalizarPremios(dto.premios()));
-        evento.setCronograma(dto.cronograma() == null ? new ArrayList<>() : dto.cronograma());
+        List<EtapaCronograma> cronograma = dto.cronograma() == null ? new ArrayList<>() : dto.cronograma();
+        if (cronograma.isEmpty()) {
+            cronograma = cronogramaPadrao(inscricoesInicio, inscricoesFim, desenvolvimentoInicio,
+                    desenvolvimentoFim, dto.analiseInicio(), dto.analiseFim(), dto.dataPremiacao());
+        }
+        evento.setCronograma(cronograma);
         evento.setParticipantes(0);
         evento.setEquipesInscritas(0);
         evento.setSorteioRealizado(false);
         return eventoService.apresentar(conteudoRepository.save(evento));
+    }
+
+    /** Monta o cronograma a partir das datas quando o cliente não envia etapas. */
+    private List<EtapaCronograma> cronogramaPadrao(LocalDateTime inscricoesInicio, LocalDateTime inscricoesFim,
+                                                   LocalDateTime desenvolvimentoInicio, LocalDateTime desenvolvimentoFim,
+                                                   LocalDateTime analiseInicio, LocalDateTime analiseFim,
+                                                   LocalDateTime dataPremiacao) {
+        List<EtapaCronograma> etapas = new ArrayList<>();
+
+        adicionarEtapa(etapas, "Período de inscrição", inscricoesInicio, inscricoesFim);
+        adicionarEtapa(etapas, "Período de desenvolvimento", desenvolvimentoInicio, desenvolvimentoFim);
+        adicionarEtapa(etapas, "Período de análise", analiseInicio, analiseFim);
+        adicionarEtapa(etapas, "Data do resultado", dataPremiacao, null);
+
+        return etapas;
+    }
+
+    private void adicionarEtapa(List<EtapaCronograma> etapas, String titulo,
+                                LocalDateTime inicio, LocalDateTime fim) {
+        if (inicio == null && fim == null) return;
+
+        LocalDateTime a = inicio != null ? inicio : fim;
+        LocalDateTime b = fim != null ? fim : inicio;
+        String periodo = a.equals(b) ? a.toString() : a + " - " + b;
+
+        etapas.add(new EtapaCronograma(titulo, periodo));
     }
 
     private void validarPeriodo(LocalDateTime inicio, LocalDateTime fim, String nome) {
@@ -268,38 +306,55 @@ public class EventosController {
     }
 
     /**
-     * Destaques: primeiro os marcados como destaque, depois os próximos eventos.
+     * Destaques: primeiro os marcados como destaque entre os eventos que ainda não terminaram,
+     * depois os próximos eventos. Eventos encerrados só entram se não houver ativos suficientes.
      * Sem duplicatas, respeitando o limite do carrossel.
      */
-    private List<Conteudo> montarDestaques(List<Conteudo> todos, LocalDate hoje) {
+    private List<Conteudo> montarDestaques(List<Conteudo> ativos, List<Conteudo> todos, LocalDate hoje) {
         Set<Conteudo> selecionados = new LinkedHashSet<>();
 
-        todos.stream()
+        ativos.stream()
                 .filter(c -> Boolean.TRUE.equals(c.getDestaque()))
                 .forEach(selecionados::add);
 
-        todos.stream()
+        ativos.stream()
                 .filter(c -> c.getDataInicio() != null && !c.getDataInicio().isBefore(hoje))
                 .forEach(selecionados::add);
 
-        todos.forEach(selecionados::add);
+        ativos.forEach(selecionados::add);
+
+        if (selecionados.size() < LIMITE_DESTAQUES) {
+            todos.stream()
+                    .filter(c -> Boolean.TRUE.equals(c.getDestaque()))
+                    .forEach(selecionados::add);
+        }
 
         return selecionados.stream().limit(LIMITE_DESTAQUES).toList();
     }
 
-    /** Completa a lista de inscrições com outros eventos quando faltam prazos futuros. */
-    private List<Conteudo> completar(List<Conteudo> prioritarios, List<Conteudo> todos, int limite) {
-        List<Conteudo> resultado = new ArrayList<>(prioritarios);
+    /**
+     * Game jams: as que ainda vão acontecer ou estão em andamento primeiro,
+     * completando com as encerradas mais recentes quando necessário.
+     */
+    private List<Conteudo> montarGameJams(LocalDate hoje) {
+        List<Conteudo> todas = conteudoRepository
+                .findByTipoInOrderByDataInicioAsc(List.of(TipoConteudo.GAME_JAM));
 
-        for (Conteudo conteudo : todos) {
-            if (resultado.size() >= limite) break;
-            boolean jaIncluido = resultado.stream().anyMatch(item -> item.getId().equals(conteudo.getId()));
-            if (!jaIncluido) {
-                resultado.add(conteudo);
-            }
+        List<Conteudo> ativas = todas.stream()
+                .filter(jam -> jam.getDataFim() == null || !jam.getDataFim().isBefore(hoje))
+                .toList();
+
+        if (ativas.size() >= LIMITE_JAMS) {
+            return limitar(ativas, LIMITE_JAMS);
         }
 
-        return limitar(resultado, limite);
+        Set<Conteudo> selecionadas = new LinkedHashSet<>(ativas);
+        todas.stream()
+                .filter(jam -> jam.getDataFim() != null && jam.getDataFim().isBefore(hoje))
+                .sorted(Comparator.comparing(Conteudo::getDataFim).reversed())
+                .forEach(selecionadas::add);
+
+        return selecionadas.stream().limit(LIMITE_JAMS).toList();
     }
 
     private List<Conteudo> limitar(List<Conteudo> itens, int limite) {

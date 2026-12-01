@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
 
 import { EquipesInscritas } from '../../pages/eventos/EquipesInscritas'
 import { InscricaoEvento } from '../../pages/eventos/Inscricao'
@@ -16,6 +16,7 @@ import {
 import { obterUsuarioLocal, usuarioLogado } from '../../services/sessao'
 import type { ComentarioApi } from '../../types/conteudo'
 import { formatarDataHoraEvento, formatarMoeda, inscricoesAbertas, temaRevelado } from '../../utils/fasesEvento'
+import { aoFalharAvatar, aoFalharImagem, avatarSeguro, imagemSegura } from '../../utils/imagem'
 import { categoriaDoEvento } from '../eventoCard/EventoCard'
 import './EventoDetails.css'
 
@@ -54,9 +55,52 @@ const dataHoraEventoMs = (valor?: string, fimDoDia = false) => {
 }
 
 const partesPeriodoEvento = (periodo: string) => {
-    const partes = periodo.split(' - ')
+    const partes = periodo.split(/\s[-–]\s/)
     if (partes.length >= 2) return [partes[0], partes[1]]
     return [periodo, '']
+}
+
+/** Usa a data formatada quando o valor é uma data válida; senão mantém o texto original. */
+const dataOuTexto = (valor?: string | null) => {
+    if (!valor) return ''
+    return formatarDataHoraEvento(valor) || valor
+}
+
+/**
+ * Alguns eventos antigos foram criados sem cronograma. Nesses casos montamos as
+ * etapas a partir das datas do próprio evento para não exibir a seção vazia.
+ */
+function montarCronograma(evento: EventoApi) {
+    const etapas = [...(evento.cronograma ?? [])]
+    if (etapas.length > 0) return etapas
+
+    const adicionar = (titulo: string, inicio?: string | null, fim?: string | null) => {
+        if (!inicio && !fim) return
+        const a = inicio ?? fim
+        const b = fim ?? inicio
+        etapas.push({ titulo, periodo: a === b ? a! : `${a} - ${b}` })
+    }
+
+    adicionar('Período de inscrição', evento.inscricoesInicio, evento.inscricoesFim ?? evento.inscricoesAte)
+    adicionar(
+        'Período de desenvolvimento',
+        evento.desenvolvimentoInicio ?? evento.dataInicio,
+        evento.desenvolvimentoFim ?? evento.dataFim
+    )
+    adicionar('Período de análise', evento.analiseInicio, evento.analiseFim)
+    adicionar('Data do resultado', evento.dataPremiacao)
+
+    return etapas
+}
+
+const formatarRestante = (restanteMs: number) => {
+    const restante = Math.max(0, Math.floor(restanteMs / 1000))
+    const dias = Math.floor(restante / 86400)
+    const horas = Math.floor((restante % 86400) / 3600)
+    const minutos = Math.floor((restante % 3600) / 60)
+    const segundos = restante % 60
+    if (dias > 0) return `${dias}d ${horas}h ${String(minutos).padStart(2, '0')}m ${String(segundos).padStart(2, '0')}s`
+    return `${horas}h ${String(minutos).padStart(2, '0')}m ${String(segundos).padStart(2, '0')}s`
 }
 
 const statusPeriodoEvento = (inicio?: string, fim?: string, agora = Date.now()) => {
@@ -67,19 +111,16 @@ const statusPeriodoEvento = (inicio?: string, fim?: string, agora = Date.now()) 
     if (agora < inicioMs) return '-'
     if (agora > fimMs) return 'Encerrado'
 
-    const restante = Math.max(0, Math.floor((fimMs - agora) / 1000))
-    const dias = Math.floor(restante / 86400)
-    const horas = Math.floor((restante % 86400) / 3600)
-    const minutos = Math.floor((restante % 3600) / 60)
-    const segundos = restante % 60
-    if (dias > 0) return `${dias}d ${horas}h ${String(minutos).padStart(2, '0')}m ${String(segundos).padStart(2, '0')}s`
-    return `${horas}h ${String(minutos).padStart(2, '0')}m ${String(segundos).padStart(2, '0')}s`
+    return formatarRestante(fimMs - agora)
 }
 
-const statusResultadoEvento = (valor?: string, agora = Date.now()) => {
+const statusMomentoEvento = (valor?: string, agora = Date.now()) => {
+    if (!valor) return '-'
     const momento = dataHoraEventoMs(valor, true)
     if (!Number.isFinite(momento)) return '-'
-    return agora > momento ? 'Encerrado' : '-'
+    if (agora > momento) return 'Encerrado'
+
+    return formatarRestante(momento - agora)
 }
 
 const clonarComentarios = (lista?: ComentarioApi[] | null): ComentarioApi[] =>
@@ -128,6 +169,46 @@ const agruparPremiosEvento = (premios?: PremioApi[] | null) => {
     return Array.from(resultado.entries())
         .sort((a, b) => a[0] - b[0])
         .map(([posicao, valores]) => ({ posicao, ...valores }))
+}
+
+/** Texto de prêmio que desliza para a esquerda e volta quando não cabe na caixa. */
+function TextoPremio({ texto }: { texto: string }) {
+    const caixaRef = useRef<HTMLSpanElement | null>(null)
+    const [distancia, setDistancia] = useState(0)
+
+    useEffect(() => {
+        const caixa = caixaRef.current
+        if (!caixa) return
+
+        const medir = () => {
+            const excedente = caixa.scrollWidth - caixa.clientWidth
+            setDistancia(excedente > 1 ? excedente : 0)
+        }
+
+        medir()
+
+        const observer = new ResizeObserver(medir)
+        observer.observe(caixa)
+        return () => observer.disconnect()
+    }, [texto])
+
+    return (
+        <span
+            ref={caixaRef}
+            className={`evento-premio-info ${distancia > 0 ? 'is-rolavel' : ''}`}
+            title={texto}
+        >
+            <span
+                className="evento-premio-texto"
+                style={{
+                    '--scroll-distance': `${distancia}px`,
+                    '--scroll-duration': `${Math.max(6, Math.round(distancia / 45))}s`
+                } as CSSProperties}
+            >
+                {texto}
+            </span>
+        </span>
+    )
 }
 
 function IconeAvancar() {
@@ -196,8 +277,9 @@ function ComentarioItem({ comentario, nivel, acoes }: {
         <div className={`evento-comentario ${nivel > 0 ? 'is-resposta' : ''}`}>
             <img
                 className="evento-comentario-avatar"
-                src={comentario.avatar || '/icon-perfil.png'}
+                src={imagemSegura(comentario.avatar)}
                 alt=""
+                onError={aoFalharImagem}
             />
 
             <div className="evento-comentario-corpo">
@@ -460,8 +542,12 @@ export function EventoDetails({
     if (!atual) return null
 
     const inscricoesDoEventoAbertas = inscricoesAbertas(atual)
-    const cronogramaAtual = [...(atual.cronograma ?? [])]
-    if (atual.dataPremiacao && !cronogramaAtual.some((etapa) => normalizarTexto(etapa.titulo).includes('resultado'))) {
+    const cronogramaAtual = montarCronograma(atual)
+    const cronogramaMencionaResultado = cronogramaAtual.some((etapa) => {
+        const titulo = normalizarTexto(etapa.titulo)
+        return titulo.includes('resultado') || titulo.includes('premiac')
+    })
+    if (atual.dataPremiacao && !cronogramaMencionaResultado) {
         cronogramaAtual.push({ titulo: 'Data do resultado', periodo: atual.dataPremiacao })
     }
 
@@ -667,7 +753,7 @@ export function EventoDetails({
                 ) : (
                     <>
                 <div className="evento-detalhe-capa">
-                    <img src={atual.imagem || '/imagem-polvojam.jpg'} alt={atual.titulo} />
+                    <img src={imagemSegura(atual.imagem)} alt={atual.titulo} onError={aoFalharImagem} />
                 </div>
 
                 <div className="evento-detalhe-faixa">
@@ -704,9 +790,7 @@ export function EventoDetails({
                                             <span className="evento-premio-info">{formatarMoeda(premio.dinheiro)}</span>
                                         )}
                                         {premio.premio && (
-                                            <span className="evento-premio-info" title={premio.premio}>
-                                                {premio.premio}
-                                            </span>
+                                            <TextoPremio texto={premio.premio} />
                                         )}
                                     </div>
                                 ))}
@@ -723,8 +807,8 @@ export function EventoDetails({
                                     const [inicio, fim] = partesPeriodoEvento(etapa.periodo)
                                     const isResultado = normalizarTexto(etapa.titulo).includes('resultado')
                                     const inicioExibido = isResultado && atual.dataPremiacao ? atual.dataPremiacao : inicio
-                                    const status = isResultado
-                                        ? statusResultadoEvento(inicioExibido, agora)
+                                    const status = (!fim || isResultado)
+                                        ? statusMomentoEvento(inicioExibido, agora)
                                         : statusPeriodoEvento(inicio, fim, agora)
 
                                     return (
@@ -736,9 +820,9 @@ export function EventoDetails({
 
                                             <div className="evento-campo">
                                                 <span>{etapa.titulo}:</span>
-                                                <div className={`evento-campo-duplo ${isResultado ? 'is-unico' : ''}`}>
-                                                    <div className="evento-campo-box">{formatarDataHoraEvento(inicioExibido)}</div>
-                                                    {!isResultado && <div className="evento-campo-box">{formatarDataHoraEvento(fim)}</div>}
+                                                <div className={`evento-campo-duplo ${isResultado || !fim ? 'is-unico' : ''}`}>
+                                                    <div className="evento-campo-box">{dataOuTexto(inicioExibido)}</div>
+                                                    {!isResultado && fim && <div className="evento-campo-box">{dataOuTexto(fim)}</div>}
                                                 </div>
                                             </div>
                                         </div>
@@ -818,7 +902,7 @@ export function EventoDetails({
                             <>
                                 {editorAberto && (
                                     <form className="evento-comentario-form" onSubmit={enviarComentario}>
-                                        <img src={usuario.avatar} alt="" />
+                                        <img src={avatarSeguro(usuario.avatar)} alt="" onError={aoFalharAvatar} />
                                         <input
                                             ref={editorRef}
                                             type="text"
@@ -891,7 +975,7 @@ export function EventoDetails({
 
                                 {!carregandoJogos && !jogosErro && (jogos[atual.id] ?? []).map((jogo) => (
                                     <article className="evento-jogo" key={jogo.id}>
-                                        <img src={jogo.imagem} alt="" />
+                                        <img src={imagemSegura(jogo.imagem)} alt="" onError={aoFalharImagem} />
                                         <div>
                                             <strong>{jogo.titulo}</strong>
                                             <span>{jogo.desenvolvedor}</span>

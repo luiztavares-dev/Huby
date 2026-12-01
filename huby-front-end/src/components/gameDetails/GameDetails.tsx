@@ -19,6 +19,7 @@ import { obterUsuarioLocal, usuarioLogado } from '../../services/sessao'
 import type { AvaliacaoConteudoApi, ComentarioApi, TipoConteudo } from '../../types/conteudo'
 import { formatarDataHoraEvento, temaRevelado } from '../../utils/fasesEvento'
 import { formatarParticipantes, formatarPeriodo } from '../../utils/formato'
+import { aoFalharAvatar, aoFalharImagem, avatarSeguro, imagemSegura } from '../../utils/imagem'
 import './GameDetails.css'
 
 export type Game = {
@@ -371,8 +372,9 @@ function ComentarioItem({ comentario, nivel, acoes }: {
         <div className={`game-details-comentario ${nivel > 0 ? 'is-resposta' : ''}`}>
             <img
                 className="game-details-comentario-avatar"
-                src={comentario.avatar || '/icon-perfil.png'}
+                src={avatarSeguro(comentario.avatar)}
                 alt=""
+                onError={aoFalharAvatar}
             />
 
             <div className="game-details-comentario-corpo">
@@ -1115,7 +1117,12 @@ export default function GameDetails({
                                     </button>
                                 </>
                             ) : (
-                                <img key={midia.url} src={midia.url} alt={`${current.title} — mídia ${midiaAtual + 1}`} />
+                                <img
+                                    key={midia.url}
+                                    src={imagemSegura(midia.url)}
+                                    alt={`${current.title} — mídia ${midiaAtual + 1}`}
+                                    onError={aoFalharImagem}
+                                />
                             )}
 
                             {midias.length > 1 && (
@@ -1140,7 +1147,7 @@ export default function GameDetails({
                                         {item.tipo === 'video' ? (
                                             <video src={item.url} muted playsInline preload="metadata" />
                                         ) : (
-                                            <img src={item.url} alt="" />
+                                            <img src={imagemSegura(item.url)} alt="" onError={aoFalharImagem} />
                                         )}
                                         {item.tipo === 'video' && (
                                             <span className="game-details-miniatura-video" aria-hidden="true"><IconePlay /></span>
@@ -1490,7 +1497,12 @@ export default function GameDetails({
                                         {avaliacoesVisiveis.map((avaliacao) => (
                                             <article className="game-details-avaliacao" key={avaliacao.id}>
                                                 <header className="game-details-avaliacao-cabecalho">
-                                                    <img className="game-details-avaliacao-avatar" src={avaliacao.avatar} alt="" />
+                                                    <img
+                                                        className="game-details-avaliacao-avatar"
+                                                        src={avatarSeguro(avaliacao.avatar)}
+                                                        alt=""
+                                                        onError={aoFalharAvatar}
+                                                    />
                                                     <div className="game-details-avaliacao-identidade">
                                                         <strong>{avaliacao.autor}</strong>
                                                         <span className="game-details-avaliacao-data">
@@ -1613,7 +1625,7 @@ export default function GameDetails({
                                 <>
                                     {editorComentario && (
                                         <form className="game-details-comentario-form" onSubmit={enviarComentario}>
-                                            <img src={usuario.avatar} alt="" />
+                                            <img src={avatarSeguro(usuario.avatar)} alt="" onError={aoFalharAvatar} />
                                             <input
                                                 ref={comentarioRef}
                                                 type="text"

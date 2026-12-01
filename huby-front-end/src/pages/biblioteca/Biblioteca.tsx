@@ -7,6 +7,7 @@ import { Select } from '../../components/select/Select'
 import { buscarJogos, linkJogoValido, type ConteudoApi } from '../../services/home'
 import { buscarBiblioteca, buscarCompras, comprarJogo, removerBiblioteca } from '../../services/usuarios'
 import { usuarioLogado } from '../../services/sessao'
+import { aoFalharImagem, imagemSegura } from '../../utils/imagem'
 import './Biblioteca.css'
 
 type FiltroBiblioteca = 'todos' | 'gratuitos' | 'pagos'
@@ -353,7 +354,7 @@ export function Biblioteca() {
                                             onClick={() => abrirDetalhes(jogo)}
                                             aria-label={`Ver detalhes de ${jogo.titulo}`}
                                         >
-                                            <img src={jogo.imagem || '/imagem-polvojam.jpg'} alt={jogo.titulo} />
+                                            <img src={imagemSegura(jogo.imagem)} alt={jogo.titulo} onError={aoFalharImagem} />
                                             <span className={`biblioteca-card-status ${comprado ? 'is-comprado' : ''}`}>
                                                 {comprado ? 'Comprado' : 'Salvo'}
                                             </span>

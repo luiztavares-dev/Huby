@@ -3,7 +3,7 @@ import type { ChangeEvent, FormEvent, PointerEvent as ReactPointerEvent } from '
 import { useNavigate } from 'react-router-dom'
 
 import { Select } from '../../components/select/Select'
-import { criarEvento, type NovoEventoApi } from '../../services/eventos'
+import { criarEvento, type EventoApi, type NovoEventoApi } from '../../services/eventos'
 import { enviarImagemParaCloudinary } from '../../services/uploads'
 import './CriarEvento.css'
 
@@ -215,9 +215,22 @@ function HorasInfinitas({ valor, aoSelecionar }: { valor: string; aoSelecionar: 
     )
 }
 
-export function CriarEvento() {
+type CriarEventoProps = {
+    emPainel?: boolean
+    aoFechar?: () => void
+    aoCriar?: (evento: EventoApi) => void
+}
+
+export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEventoProps = {}) {
     const navigate = useNavigate()
     const capaRef = useRef<HTMLInputElement | null>(null)
+    const fechar = () => {
+        if (aoFechar) {
+            aoFechar()
+            return
+        }
+        navigate('/eventos')
+    }
 
     const perfil = useMemo(() => {
         try {
@@ -444,8 +457,12 @@ export function CriarEvento() {
         setEnviando(true)
         setErro(null)
         try {
-            await criarEvento(payload)
-            navigate('/eventos')
+            const evento = await criarEvento(payload)
+            if (aoCriar) {
+                aoCriar(evento)
+            } else {
+                navigate('/eventos')
+            }
         } catch (error) {
             setErro(error instanceof Error ? error.message : 'Não foi possível criar a jam.')
         } finally {
@@ -512,9 +529,9 @@ export function CriarEvento() {
     )
 
     return (
-        <main className="criar-jam">
+        <main className={`criar-jam ${emPainel ? 'criar-jam-painel' : ''}`}>
             <header className="criar-jam-topo">
-                <button type="button" onClick={() => navigate('/eventos')} aria-label="Voltar">‹</button>
+                {!emPainel && <button type="button" onClick={fechar} aria-label="Voltar">‹</button>}
                 <span>Criar game jam</span>
             </header>
 
@@ -747,7 +764,7 @@ export function CriarEvento() {
                 {erro && <p className="criar-jam-erro" role="alert">{erro}</p>}
 
                 <div className="criar-jam-acoes">
-                    <button type="button" onClick={() => navigate('/eventos')}>Cancelar</button>
+                    <button type="button" onClick={fechar}>Cancelar</button>
                     <button type="submit" disabled={enviando}>{enviando ? 'Enviando...' : 'Enviar'}</button>
                 </div>
             </form>

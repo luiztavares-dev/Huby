@@ -12,9 +12,14 @@ import {
   buscarAtividadesPerfil,
   buscarBiblioteca,
   buscarCompras,
+  buscarInteracoesPerfil,
   removerBiblioteca,
-  type AtividadesPerfilApi
+  type AtividadesPerfilApi,
+  type InteracaoAvaliacaoApi,
+  type InteracaoComentarioApi,
+  type InteracoesPerfilApi
 } from '../../services/usuarios';
+import { aoFalharAvatar, aoFalharImagem, avatarSeguro, imagemSegura } from '../../utils/imagem';
 import './Perfil.css';
 
 interface UsuarioData {
@@ -45,6 +50,13 @@ type EstadoAtividades = {
   mensagem: string;
 };
 
+type EstadoInteracoes = {
+  perfilId: string;
+  status: 'carregando' | 'pronto' | 'erro';
+  dados: InteracoesPerfilApi | null;
+  mensagem: string;
+};
+
 const textosVazios: Record<AbaPerfil, { titulo: string; descricao: string }> = {
   publicados: {
     titulo: 'Nenhum jogo publicado',
@@ -67,6 +79,161 @@ function formatarDataAtividade(iso?: string | null): string {
   const data = new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(data.getTime())) return '';
   return data.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function IconeCoracaoInteracao() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 3.1c0 5.4-7.5 10-7.5 10z" />
+    </svg>
+  );
+}
+
+function IconeRespostaInteracao() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.5 9.5 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z" />
+    </svg>
+  );
+}
+
+function IconeEstrelaInteracao({ ativa }: { ativa: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={ativa ? 'is-ativa' : ''} aria-hidden="true">
+      <path d="M12 3.2l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.7l6.1-.9L12 3.2z" />
+    </svg>
+  );
+}
+
+function IconeMemeInteracao() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12,17q1.65,0 2.83-1.18T16,13H8q0,1.65 1.18,2.82T12,17ZM7,9h4q0-0.83-0.59-1.41T9,7Q8.18,7 7.59,7.59T7,9Zm6,0h4q0-0.83-0.59-1.41T15,7T13.59,7.59T13,9ZM12,22q-1.88,0-3.51-0.71T5.64,19.36T3.71,16.51T3,13V2H21V13q0,1.88-0.71,3.51t-1.93,2.85t-2.85,1.93T12,22Zm0-2q2.9,0 4.95-2.05T19,13V4H5v9q0,2.9 2.05,4.95T12,20Zm0-8Z" />
+    </svg>
+  );
+}
+
+function IconeJoinhaInteracao({ paraBaixo = false }: { paraBaixo?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={paraBaixo ? { transform: 'rotate(180deg)' } : undefined}
+    >
+      <path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3z" />
+      <path d="M7 10l4.2-7.2a1.4 1.4 0 0 1 2.5 1.1L12.8 9h5.6a1.9 1.9 0 0 1 1.9 2.3l-1.3 6.5a2.4 2.4 0 0 1-2.4 1.9H7" />
+    </svg>
+  );
+}
+
+function EstrelasInteracao({ nota }: { nota: number }) {
+  const cheias = Math.round(nota);
+
+  return (
+    <span className="perfil-interacao-estrelas" aria-label={`Nota ${nota} de 5`}>
+      {[1, 2, 3, 4, 5].map((indice) => (
+        <IconeEstrelaInteracao key={indice} ativa={indice <= cheias} />
+      ))}
+    </span>
+  );
+}
+
+function ItemComentarioPerfil({ comentario, autor, avatar }: {
+  comentario: InteracaoComentarioApi;
+  autor: string;
+  avatar: string;
+}) {
+  const data = formatarDataAtividade(comentario.criadoEm);
+
+  return (
+    <article className="perfil-interacao">
+      <img
+        className="perfil-interacao-avatar"
+        src={avatarSeguro(avatar)}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={aoFalharAvatar}
+      />
+      <div className="perfil-interacao-conteudo">
+        <div className="perfil-interacao-topo">
+          <strong>{autor}</strong>
+          {data && <span className="perfil-interacao-data">{data}</span>}
+        </div>
+        <p className="perfil-interacao-texto">{comentario.texto}</p>
+        <div className="perfil-interacao-rodape">
+          <span className="perfil-interacao-metrica" title="Curtidas">
+            <IconeCoracaoInteracao />
+            {comentario.curtidas ?? 0}
+          </span>
+          {(comentario.respostas ?? 0) > 0 && (
+            <span className="perfil-interacao-metrica" title="Respostas">
+              <IconeRespostaInteracao />
+              {comentario.respostas}
+            </span>
+          )}
+          <span className="perfil-interacao-alvo" title={`Em ${comentario.conteudoTitulo}`}>
+            em {comentario.conteudoTitulo}
+          </span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function ItemAvaliacaoPerfil({ avaliacao, autor, avatar }: {
+  avaliacao: InteracaoAvaliacaoApi;
+  autor: string;
+  avatar: string;
+}) {
+  const data = formatarDataAtividade(avaliacao.criadoEm);
+  const nota = Number.isFinite(avaliacao.nota) ? avaliacao.nota : 0;
+
+  return (
+    <article className="perfil-interacao">
+      <img
+        className="perfil-interacao-avatar"
+        src={avatarSeguro(avatar)}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={aoFalharAvatar}
+      />
+      <div className="perfil-interacao-conteudo">
+        <div className="perfil-interacao-topo">
+          <strong>{autor}</strong>
+          {data && <span className="perfil-interacao-data">{data}</span>}
+        </div>
+        <div className="perfil-interacao-nota">
+          <EstrelasInteracao nota={nota} />
+          <span className="perfil-interacao-nota-valor">{nota.toFixed(1)}</span>
+          {avaliacao.satirica && (
+            <span className="perfil-interacao-meme">
+              <IconeMemeInteracao />
+              Esta avaliação é um meme
+            </span>
+          )}
+        </div>
+        <p className="perfil-interacao-texto">{avaliacao.texto}</p>
+        <div className="perfil-interacao-rodape">
+          <span className="perfil-interacao-metrica" title="Acharam útil">
+            <IconeJoinhaInteracao />
+            {avaliacao.votosCima ?? 0}
+          </span>
+          <span className="perfil-interacao-metrica" title="Não acharam útil">
+            <IconeJoinhaInteracao paraBaixo />
+            {avaliacao.votosBaixo ?? 0}
+          </span>
+          <span className="perfil-interacao-alvo" title={`Em ${avaliacao.conteudoTitulo}`}>
+            em {avaliacao.conteudoTitulo}
+          </span>
+        </div>
+      </div>
+    </article>
+  );
 }
 
 function paraGame(conteudo: ConteudoApi): Game {
@@ -119,7 +286,7 @@ function CartaoAtividade({ conteudo, onAbrir, onExcluir, excluindo }: {
   return (
     <article className="perfil-atividade-card">
       <div className="perfil-atividade-media">
-        <img src={conteudo.imagem || '/imagem-polvojam.jpg'} alt="" loading="lazy" referrerPolicy="no-referrer" />
+        <img src={imagemSegura(conteudo.imagem)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={aoFalharImagem} />
         <span className="perfil-atividade-tipo">{tipo}</span>
       </div>
       <div className="perfil-atividade-conteudo">
@@ -188,9 +355,16 @@ export function Perfil() {
   const [abaAtiva, setAbaAtiva] = useState<AbaPerfil>('publicados');
   const [salvando, setSalvando] = useState(false);
   const [tentativaAtividades, setTentativaAtividades] = useState(0);
+  const [tentativaInteracoes, setTentativaInteracoes] = useState(0);
   const [estadoAtividades, setEstadoAtividades] = useState<EstadoAtividades>({
     perfilId: '',
     tentativa: -1,
+    status: 'carregando',
+    dados: null,
+    mensagem: ''
+  });
+  const [estadoInteracoes, setEstadoInteracoes] = useState<EstadoInteracoes>({
+    perfilId: '',
     status: 'carregando',
     dados: null,
     mensagem: ''
@@ -294,6 +468,32 @@ export function Perfil() {
 
     return () => controller.abort();
   }, [perfilData?.id, tentativaAtividades]);
+
+  useEffect(() => {
+    const perfilId = perfilData?.id;
+    if (!perfilId) return;
+
+    const controller = new AbortController();
+
+    buscarInteracoesPerfil(perfilId, controller.signal)
+      .then((dados) => {
+        if (controller.signal.aborted) return;
+        setEstadoInteracoes({ perfilId, status: 'pronto', dados, mensagem: '' });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setEstadoInteracoes({
+          perfilId,
+          status: 'erro',
+          dados: null,
+          mensagem: error instanceof Error
+            ? error.message
+            : 'Não foi possível carregar os comentários e avaliações.'
+        });
+      });
+
+    return () => controller.abort();
+  }, [perfilData?.id, tentativaInteracoes]);
 
   useEffect(() => {
     if (conteudoParaExcluir) nomeExclusaoRef.current?.focus();
@@ -414,6 +614,15 @@ export function Perfil() {
     if (atividades) return atividades[aba].length;
     return carregandoAtividades ? '…' : '—';
   };
+  const carregandoInteracoes = estadoInteracoes.perfilId !== perfilData?.id
+    || estadoInteracoes.status === 'carregando';
+  const interacoes = !carregandoInteracoes && estadoInteracoes.status === 'pronto'
+    ? estadoInteracoes.dados
+    : null;
+  const erroInteracoes = !carregandoInteracoes && estadoInteracoes.status === 'erro'
+    ? estadoInteracoes.mensagem
+    : null;
+  const autorInteracoes = perfilData?.nomeExibicao || perfilData?.username || perfilData?.login.split('@')[0] || '';
 
   const abrirConfirmacaoExclusao = (conteudo: ConteudoApi) => {
     setConteudoParaExcluir(conteudo);
@@ -517,6 +726,10 @@ export function Perfil() {
   if (!loggedUser || !perfilData) return null;
 
   const loggedSigoPerfil = !isOwner && loggedUser.seguindo?.includes(perfilData.id);
+  const tentarCarregarInteracoes = () => {
+    setEstadoInteracoes({ perfilId: perfilData.id, status: 'carregando', dados: null, mensagem: '' });
+    setTentativaInteracoes((atual) => atual + 1);
+  };
 
   const usuariosFiltrados = todosUsuarios
     .filter((u) => u.id !== loggedUser.id)
@@ -828,11 +1041,57 @@ export function Perfil() {
           <div className="perfil-bottom-cards">
             <div className="huby-card-wrapper">
               <div className="huby-card-header"><span className="huby-pill-tag">Comentários</span></div>
-              <div className="huby-card-body lista-interacoes"><div className="empty-state-box"><p>Nenhum comentário realizado.</p></div></div>
+              <div className="huby-card-body lista-interacoes" aria-busy={carregandoInteracoes} aria-live="polite">
+                {carregandoInteracoes ? (
+                  <div className="empty-state-box" role="status"><p>Carregando comentários...</p></div>
+                ) : erroInteracoes ? (
+                  <div className="empty-state-box">
+                    <p>Não foi possível carregar os comentários.</p>
+                    <span>{erroInteracoes}</span>
+                    <button type="button" className="btn-salvar" onClick={tentarCarregarInteracoes}>
+                      Tentar novamente
+                    </button>
+                  </div>
+                ) : interacoes?.comentarios.length ? (
+                  interacoes.comentarios.map((comentario) => (
+                    <ItemComentarioPerfil
+                      key={comentario.id}
+                      comentario={comentario}
+                      autor={autorInteracoes}
+                      avatar={perfilData.avatarUrl}
+                    />
+                  ))
+                ) : (
+                  <div className="empty-state-box"><p>Nenhum comentário realizado.</p></div>
+                )}
+              </div>
             </div>
             <div className="huby-card-wrapper">
               <div className="huby-card-header"><span className="huby-pill-tag">Avaliações</span></div>
-              <div className="huby-card-body lista-interacoes"><div className="empty-state-box"><p>Nenhuma análise publicada.</p></div></div>
+              <div className="huby-card-body lista-interacoes" aria-busy={carregandoInteracoes} aria-live="polite">
+                {carregandoInteracoes ? (
+                  <div className="empty-state-box" role="status"><p>Carregando avaliações...</p></div>
+                ) : erroInteracoes ? (
+                  <div className="empty-state-box">
+                    <p>Não foi possível carregar as avaliações.</p>
+                    <span>{erroInteracoes}</span>
+                    <button type="button" className="btn-salvar" onClick={tentarCarregarInteracoes}>
+                      Tentar novamente
+                    </button>
+                  </div>
+                ) : interacoes?.avaliacoes.length ? (
+                  interacoes.avaliacoes.map((avaliacao) => (
+                    <ItemAvaliacaoPerfil
+                      key={avaliacao.id}
+                      avaliacao={avaliacao}
+                      autor={autorInteracoes}
+                      avatar={perfilData.avatarUrl}
+                    />
+                  ))
+                ) : (
+                  <div className="empty-state-box"><p>Nenhuma avaliação publicada.</p></div>
+                )}
+              </div>
             </div>
           </div>
         </div>

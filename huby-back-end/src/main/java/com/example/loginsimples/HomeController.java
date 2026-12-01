@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -30,11 +31,20 @@ public class HomeController {
 
     @GetMapping("/carrosseis")
     public List<CarrosselDTO> carrosseis() {
+        LocalDate hoje = LocalDate.now();
         List<CarrosselDTO> carrosseis = new ArrayList<>();
         List<Conteudo> jogos = conteudoRepository
                 .findByTipoOrderByRelevanciaDescNotaDesc(TipoConteudo.JOGO);
         List<Conteudo> eventos = limitar(conteudoRepository
-                .findByTipoInOrderByDataInicioDesc(List.of(TipoConteudo.EVENTO, TipoConteudo.GAME_JAM)));
+                .findByTipoInOrderByDataInicioAsc(List.of(TipoConteudo.EVENTO, TipoConteudo.GAME_JAM))
+                .stream()
+                .filter(evento -> evento.getDataFim() == null || !evento.getDataFim().isBefore(hoje))
+                .toList());
+
+        if (eventos.isEmpty()) {
+            eventos = limitar(conteudoRepository
+                    .findByTipoInOrderByDataInicioDesc(List.of(TipoConteudo.EVENTO, TipoConteudo.GAME_JAM)));
+        }
 
         if (!eventos.isEmpty()) {
             carrosseis.add(new CarrosselDTO(
@@ -45,7 +55,11 @@ public class HomeController {
             ));
         }
 
-        Optional<Conteudo> ultimaJam = conteudoRepository.findFirstByTipoOrderByDataFimDesc(TipoConteudo.GAME_JAM);
+        Optional<Conteudo> ultimaJam = conteudoRepository
+                .findByTipoOrderByDataFimDesc(TipoConteudo.GAME_JAM)
+                .stream()
+                .filter(jam -> jam.getDataFim() != null && !jam.getDataFim().isAfter(hoje))
+                .findFirst();
 
         ultimaJam.ifPresent(jam -> adicionarCarrossel(
                 carrosseis,

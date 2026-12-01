@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 
 import BarraDePesquisa from '../../components/searchBar/SearchBar'
-import { Select } from '../../components/select/Select'
 import { CartaoEvento } from '../../components/eventoCard/EventoCard'
 import { EventoDetails } from '../../components/eventoDetails/EventoDetails'
 import { EventosFiltros, type FiltroTipoEvento, type FiltrosEvento } from '../../components/eventosFiltros/EventosFiltros'
-import {
-    buscarEventos,
-    criarEvento,
-    type NovoEventoApi,
-    type EventoApi
-} from '../../services/eventos'
+import { buscarEventos, type EventoApi } from '../../services/eventos'
 import { adicionarBiblioteca, buscarBiblioteca, buscarCompras } from '../../services/usuarios'
+import { CriarEvento } from './CriarEvento'
+import { aoFalharImagem, imagemSegura } from '../../utils/imagem'
 import './Eventos.css'
 
 type FiltroTipo = FiltroTipoEvento
@@ -115,8 +109,9 @@ function HeroEventos({ itens, indice, onIndice }: {
             <img
                 key={atual.id}
                 className="eventos-hero-imagem"
-                src={atual.imagem || '/imagem-polvojam.jpg'}
+                src={imagemSegura(atual.imagem)}
                 alt=""
+                onError={aoFalharImagem}
             />
 
             <div className="eventos-hero-sombra" aria-hidden="true" />
@@ -151,7 +146,6 @@ function EsqueletoEventos() {
 }
 
 export function Eventos() {
-    const navigate = useNavigate()
     const [dados, setDados] = useState<{ destaques: EventoApi[]; inscricoes: EventoApi[]; jams: EventoApi[] } | null>(null)
     const [carregando, setCarregando] = useState(true)
     const [erro, setErro] = useState<string | null>(null)
@@ -166,27 +160,9 @@ export function Eventos() {
     const [heroIndice, setHeroIndice] = useState(0)
 
     const [selecionado, setSelecionado] = useState<EventoApi | null>(null)
-    const [criacaoAberta, setCriacaoAberta] = useState(false)
-    const [criandoEvento, setCriandoEvento] = useState(false)
-    const [erroCriacao, setErroCriacao] = useState<string | null>(null)
-    const [novoEvento, setNovoEvento] = useState({
-        tipo: 'GAME_JAM' as 'EVENTO' | 'GAME_JAM',
-        titulo: '',
-        descricao: '',
-        imagem: '',
-        organizador: '',
-        tema: '',
-        local: '',
-        dataInicio: '',
-        dataFim: '',
-        inscricoesAte: '',
-        tamanhoEquipe: 4,
-        modeloEquipe: 'COMUM' as 'COMUM' | 'SURPRESA' | 'INDIVIDUAL',
-        tags: '',
-        regras: '',
-        premioDescricao: '',
-        premioValor: ''
-    })
+    const [criacaoAberta, setCriacaoAberta] = useState<boolean | null>(null)
+    const criarEventoRef = useRef<HTMLButtonElement | null>(null)
+    const fecharCriacaoRef = useRef<HTMLButtonElement | null>(null)
     const [bibliotecaIds, setBibliotecaIds] = useState<Set<string>>(() => new Set())
     const [comprasIds, setComprasIds] = useState<Set<string>>(() => new Set())
 
@@ -222,6 +198,27 @@ export function Eventos() {
         const timer = window.setTimeout(() => setAviso(null), 4500)
         return () => window.clearTimeout(timer)
     }, [aviso])
+
+    useEffect(() => {
+        if (criacaoAberta === true) {
+            fecharCriacaoRef.current?.focus()
+
+            const aoTeclar = (event: KeyboardEvent) => {
+                if (event.key === 'Escape') setCriacaoAberta(false)
+            }
+
+            window.addEventListener('keydown', aoTeclar)
+            return () => window.removeEventListener('keydown', aoTeclar)
+        }
+
+        if (criacaoAberta === false) {
+            const timer = window.setTimeout(() => {
+                setCriacaoAberta(null)
+                criarEventoRef.current?.focus()
+            }, 450)
+            return () => window.clearTimeout(timer)
+        }
+    }, [criacaoAberta])
 
     useEffect(() => {
         const controller = new AbortController()
@@ -334,70 +331,18 @@ export function Eventos() {
         }
     }
 
-    const enviarCriacao = async (event: FormEvent) => {
-        event.preventDefault()
+    const fecharCriacao = useCallback(() => {
+        setCriacaoAberta(false)
+        criarEventoRef.current?.focus()
+    }, [])
 
-        let criadorId = ''
-        try {
-            const dados = JSON.parse(localStorage.getItem('huby_user') || '{}') as { id?: string }
-            criadorId = dados.id || ''
-        } catch {
-            criadorId = ''
-        }
-        if (!criadorId) {
-            setErroCriacao('Entre na sua conta antes de criar um evento.')
-            return
-        }
-        if (!novoEvento.titulo.trim() || !novoEvento.dataInicio || !novoEvento.dataFim) {
-            setErroCriacao('Informe título, data de início e data de término.')
-            return
-        }
-        if (novoEvento.dataFim < novoEvento.dataInicio) {
-            setErroCriacao('A data de término não pode ser anterior ao início.')
-            return
-        }
-
-        const premios = novoEvento.premioDescricao.trim() || novoEvento.premioValor.trim()
-            ? [{
-                posicao: 1,
-                descricao: novoEvento.premioDescricao.trim(),
-                valor: novoEvento.premioValor.trim()
-            }]
-            : []
-        const payload: NovoEventoApi = {
-            criadorId,
-            tipo: novoEvento.tipo,
-            titulo: novoEvento.titulo.trim(),
-            descricao: novoEvento.descricao.trim(),
-            imagem: novoEvento.imagem.trim() || undefined,
-            organizador: novoEvento.organizador.trim(),
-            tema: novoEvento.tema.trim(),
-            local: novoEvento.local.trim(),
-            dataInicio: novoEvento.dataInicio,
-            dataFim: novoEvento.dataFim,
-            inscricoesAte: novoEvento.inscricoesAte || undefined,
-            tamanhoEquipe: novoEvento.tamanhoEquipe,
-            modeloEquipe: novoEvento.modeloEquipe,
-            tags: novoEvento.tags.split(',').map((item) => item.trim()).filter(Boolean),
-            regras: novoEvento.regras.split('\n').map((item) => item.trim()).filter(Boolean),
-            premios,
-            cronograma: []
-        }
-
-        setCriandoEvento(true)
-        setErroCriacao(null)
-        try {
-            const criado = await criarEvento(payload)
-            setCriacaoAberta(false)
-            setTentativa((valor) => valor + 1)
-            setSelecionado(criado)
-            setAviso('Evento criado com sucesso.')
-        } catch (error) {
-            setErroCriacao(error instanceof Error ? error.message : 'Não foi possível criar o evento.')
-        } finally {
-            setCriandoEvento(false)
-        }
-    }
+    const aoCriarEvento = useCallback((evento: EventoApi) => {
+        setCriacaoAberta(false)
+        criarEventoRef.current?.focus()
+        setTentativa((valor) => valor + 1)
+        setSelecionado(evento)
+        setAviso('Evento criado com sucesso.')
+    }, [])
 
     return (
         <main className={`eventos ${selecionado ? 'has-details' : ''}`}>
@@ -421,9 +366,10 @@ export function Eventos() {
 
                     <div className="eventos-toolbar">
                         <button
+                            ref={criarEventoRef}
                             type="button"
                             className="eventos-criar"
-                            onClick={() => navigate('/eventos/criar')}
+                            onClick={() => setCriacaoAberta(true)}
                         >
                             <img src="/icon-mais.svg" alt="" />
                             <span>Criar evento</span>
@@ -439,164 +385,6 @@ export function Eventos() {
                             />
                         </div>
                     </div>
-
-                    {criacaoAberta && (
-                        <div className="evento-criacao-fundo" role="presentation" onMouseDown={(event) => {
-                            if (event.target === event.currentTarget) setCriacaoAberta(false)
-                        }}>
-                            <form className="evento-criacao" onSubmit={enviarCriacao}>
-                                <div className="evento-criacao-midia">
-                                    {novoEvento.imagem
-                                        ? <img src={novoEvento.imagem} alt="" />
-                                        : <span aria-hidden="true">+</span>}
-                                </div>
-                                <input
-                                    className="evento-criacao-capa"
-                                    type="url"
-                                    value={novoEvento.imagem}
-                                    onChange={(event) => setNovoEvento((atual) => ({ ...atual, imagem: event.target.value }))}
-                                    placeholder="Coloque o link da capa aqui"
-                                />
-
-                                <input
-                                    className="evento-criacao-titulo"
-                                    value={novoEvento.titulo}
-                                    onChange={(event) => setNovoEvento((atual) => ({ ...atual, titulo: event.target.value }))}
-                                    placeholder="Coloque o nome aqui"
-                                />
-
-                                <div className="evento-criacao-campo">
-                                    <label>Organizador</label>
-                                    <input
-                                        value={novoEvento.organizador}
-                                        onChange={(event) => setNovoEvento((atual) => ({ ...atual, organizador: event.target.value }))}
-                                        placeholder="@organizador"
-                                    />
-                                </div>
-
-                                <div className="evento-criacao-campo">
-                                    <label>Descrição</label>
-                                    <textarea
-                                        value={novoEvento.descricao}
-                                        onChange={(event) => setNovoEvento((atual) => ({ ...atual, descricao: event.target.value }))}
-                                        placeholder="Conte como será o evento"
-                                    />
-                                </div>
-
-                                <div className="evento-criacao-grid">
-                                    <div className="evento-criacao-campo">
-                                        <label>Tipo</label>
-                                        <Select
-                                            ariaLabel="Tipo"
-                                            value={novoEvento.tipo}
-                                            onChange={(valor) => setNovoEvento((atual) => ({ ...atual, tipo: valor as 'EVENTO' | 'GAME_JAM' }))}
-                                            options={[
-                                                { value: 'GAME_JAM', label: 'Game Jam' },
-                                                { value: 'EVENTO', label: 'Evento' }
-                                            ]}
-                                        />
-                                    </div>
-                                    <div className="evento-criacao-campo">
-                                        <label>Tamanho da equipe</label>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            max="12"
-                                            value={novoEvento.tamanhoEquipe}
-                                            onChange={(event) => setNovoEvento((atual) => ({ ...atual, tamanhoEquipe: Number(event.target.value) }))}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="evento-criacao-grid">
-                                    <div className="evento-criacao-campo">
-                                        <label>Inscrições até</label>
-                                        <input
-                                            type="date"
-                                            value={novoEvento.inscricoesAte}
-                                            onChange={(event) => setNovoEvento((atual) => ({ ...atual, inscricoesAte: event.target.value }))}
-                                        />
-                                    </div>
-                                    <div className="evento-criacao-campo">
-                                        <label>Data de início</label>
-                                        <input
-                                            type="date"
-                                            value={novoEvento.dataInicio}
-                                            onChange={(event) => setNovoEvento((atual) => ({ ...atual, dataInicio: event.target.value }))}
-                                        />
-                                    </div>
-                                    <div className="evento-criacao-campo">
-                                        <label>Data de término</label>
-                                        <input
-                                            type="date"
-                                            value={novoEvento.dataFim}
-                                            onChange={(event) => setNovoEvento((atual) => ({ ...atual, dataFim: event.target.value }))}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="evento-criacao-campo">
-                                    <label>Premiação</label>
-                                    <div className="evento-criacao-grid">
-                                        <input
-                                            value={novoEvento.premioDescricao}
-                                            onChange={(event) => setNovoEvento((atual) => ({ ...atual, premioDescricao: event.target.value }))}
-                                            placeholder="Descrição da premiação"
-                                        />
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            value={novoEvento.premioValor}
-                                            onChange={(event) => setNovoEvento((atual) => ({ ...atual, premioValor: event.target.value }))}
-                                            placeholder="Valor em reais"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="evento-criacao-campo">
-                                    <label>Regras</label>
-                                    <textarea
-                                        value={novoEvento.regras}
-                                        onChange={(event) => setNovoEvento((atual) => ({ ...atual, regras: event.target.value }))}
-                                        placeholder="Uma regra por linha"
-                                    />
-                                </div>
-
-                                <div className="evento-criacao-grid">
-                                    <div className="evento-criacao-campo">
-                                        <label>Tags</label>
-                                        <input
-                                            value={novoEvento.tags}
-                                            onChange={(event) => setNovoEvento((atual) => ({ ...atual, tags: event.target.value }))}
-                                            placeholder="RPG, Indie"
-                                        />
-                                    </div>
-                                    <div className="evento-criacao-campo">
-                                        <label>Modo de participação</label>
-                                        <Select
-                                            ariaLabel="Modo de participação"
-                                            value={novoEvento.modeloEquipe}
-                                            onChange={(valor) => setNovoEvento((atual) => ({ ...atual, modeloEquipe: valor as 'COMUM' | 'SURPRESA' | 'INDIVIDUAL' }))}
-                                            options={[
-                                                { value: 'COMUM', label: 'Equipe comum' },
-                                                { value: 'SURPRESA', label: 'Equipe surpresa' },
-                                                { value: 'INDIVIDUAL', label: 'Individual' }
-                                            ]}
-                                        />
-                                    </div>
-                                </div>
-
-                                {erroCriacao && <p className="evento-criacao-erro" role="alert">{erroCriacao}</p>}
-                                <div className="evento-criacao-acoes">
-                                    <button type="button" onClick={() => setCriacaoAberta(false)}>Cancelar</button>
-                                    <button type="submit" disabled={criandoEvento}>
-                                        {criandoEvento ? 'Criando...' : 'Enviar'}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    )}
 
                     {aviso && <p className="eventos-aviso" role="status">{aviso}</p>}
 
@@ -630,6 +418,43 @@ export function Eventos() {
                             />
                         </section>
                     )}
+                </>
+            )}
+
+            {criacaoAberta !== null && (
+                <>
+                    <div
+                        className={`eventos-criar-overlay ${criacaoAberta ? 'is-open' : ''}`}
+                        onClick={fecharCriacao}
+                        aria-hidden="true"
+                    />
+                    <aside
+                        className={`eventos-criar-gaveta ${criacaoAberta ? 'is-open' : 'is-closing'}`}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Criar game jam"
+                        aria-hidden={!criacaoAberta}
+                    >
+                        <button
+                            ref={fecharCriacaoRef}
+                            type="button"
+                            className="eventos-criar-voltar"
+                            onClick={fecharCriacao}
+                            aria-label="Fechar criação de evento"
+                            tabIndex={criacaoAberta ? 0 : -1}
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M15 18l-6-6 6-6" />
+                            </svg>
+                        </button>
+                        <div className="eventos-criar-conteudo">
+                            <CriarEvento
+                                emPainel
+                                aoFechar={fecharCriacao}
+                                aoCriar={aoCriarEvento}
+                            />
+                        </div>
+                    </aside>
                 </>
             )}
 

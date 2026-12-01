@@ -735,3 +735,39 @@
         gap: 6px;
     }
 }
+
+.criar-jam-painel {
+    min-width: 0;
+    width: 100%;
+}
+
+.criar-jam-painel .criar-jam-form {
+    min-width: 0;
+}
+
+.criar-jam-painel .criar-jam-crono-linha {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+}
+
+.criar-jam-painel .criar-jam-crono-campos {
+    flex-direction: column;
+}
+
+.criar-jam-painel .criar-jam-crono-campo-wrap,
+.criar-jam-painel .criar-jam-crono-campo {
+    width: 100%;
+    min-width: 0;
+}
+
+.criar-jam-painel .criar-jam-datepicker {
+    position: relative;
+    left: 0;
+    width: 100%;
+    margin: 12px 0 0;
+    grid-template-columns: minmax(0, 1fr) 90px;
+}
+
+.criar-jam-painel .criar-jam-calendario {
+    min-width: 0;
+}

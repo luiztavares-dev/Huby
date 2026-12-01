@@ -104,15 +104,16 @@
 
 .evento-detalhe-capa {
     width: 100%;
-    height: clamp(200px, 36vh, 300px);
-    background-color: #1c1c1c;
+    aspect-ratio: 16 / 9;
+    background-color: #111;
     overflow: hidden;
 }
 
 .evento-detalhe-capa img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
+    background: #080808;
     display: block;
 }
 
@@ -243,7 +244,38 @@
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+}
+
+.evento-premio-texto {
+    display: inline-block;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    will-change: transform;
+}
+
+.evento-premio-info.is-rolavel .evento-premio-texto {
+    animation: evento-premio-rolar var(--scroll-duration, 7s) ease-in-out infinite;
+}
+
+@keyframes evento-premio-rolar {
+    0%,
+    12% {
+        transform: translateX(0);
+    }
+    45%,
+    58% {
+        transform: translateX(calc(-1 * var(--scroll-distance, 0px)));
+    }
+    90%,
+    100% {
+        transform: translateX(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .evento-premio-info.is-rolavel .evento-premio-texto {
+        animation: none;
+    }
 }
 
 .evento-campo-box.is-encerrado {
@@ -770,7 +802,7 @@
     }
 
     .evento-detalhe-capa {
-        height: 210px;
+        aspect-ratio: 16 / 9;
     }
 
     .evento-detalhe-voltar {

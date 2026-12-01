@@ -9,6 +9,7 @@ import {
   removerDoCarrinho,
   type ItemCarrinhoApi,
 } from '../../services/carrinho';
+import { aoFalharImagem, imagemSegura } from '../../utils/imagem';
 import './Carrinho.css';
 
 type MetodoPagamento = 'debito' | 'credito' | 'pix';
@@ -262,7 +263,7 @@ export function Carrinho() {
                 {itens.map((item) => (
                   <article key={item.id} className="carrinho-card">
                     <div className="carrinho-card-thumb">
-                      <img src={item.imagem} alt={item.titulo} />
+                      <img src={imagemSegura(item.imagem)} alt={item.titulo} onError={aoFalharImagem} />
                     </div>
 
                     <div className="carrinho-card-info">
