@@ -161,10 +161,21 @@ export function Eventos() {
 
     const [selecionado, setSelecionado] = useState<EventoApi | null>(null)
     const [criacaoAberta, setCriacaoAberta] = useState<boolean | null>(null)
+    const [eventoParaEditar, setEventoParaEditar] = useState<EventoApi | null>(null)
     const criarEventoRef = useRef<HTMLButtonElement | null>(null)
     const fecharCriacaoRef = useRef<HTMLButtonElement | null>(null)
     const [bibliotecaIds, setBibliotecaIds] = useState<Set<string>>(() => new Set())
     const [comprasIds, setComprasIds] = useState<Set<string>>(() => new Set())
+
+    const isAdmin = useMemo(() => {
+        try {
+            const user = JSON.parse(localStorage.getItem('huby_user') || '{}') as { login?: string; email?: string }
+            const email = (user.login || user.email || '').trim().toLowerCase()
+            return email === 'huby.oficial@gmail.com'
+        } catch {
+            return false
+        }
+    }, [])
 
     useEffect(() => {
         const controller = new AbortController()
@@ -204,7 +215,10 @@ export function Eventos() {
             fecharCriacaoRef.current?.focus()
 
             const aoTeclar = (event: KeyboardEvent) => {
-                if (event.key === 'Escape') setCriacaoAberta(false)
+                if (event.key === 'Escape') {
+                    setCriacaoAberta(false)
+                    setEventoParaEditar(null)
+                }
             }
 
             window.addEventListener('keydown', aoTeclar)
@@ -214,6 +228,7 @@ export function Eventos() {
         if (criacaoAberta === false) {
             const timer = window.setTimeout(() => {
                 setCriacaoAberta(null)
+                setEventoParaEditar(null)
                 criarEventoRef.current?.focus()
             }, 450)
             return () => window.clearTimeout(timer)
@@ -333,16 +348,25 @@ export function Eventos() {
 
     const fecharCriacao = useCallback(() => {
         setCriacaoAberta(false)
+        setEventoParaEditar(null)
         criarEventoRef.current?.focus()
     }, [])
 
+    const abrirEdicaoEvento = useCallback((evento: EventoApi) => {
+        setSelecionado(null)
+        setEventoParaEditar(evento)
+        setCriacaoAberta(true)
+    }, [])
+
     const aoCriarEvento = useCallback((evento: EventoApi) => {
+        const estavaEditando = Boolean(eventoParaEditar)
         setCriacaoAberta(false)
+        setEventoParaEditar(null)
         criarEventoRef.current?.focus()
         setTentativa((valor) => valor + 1)
         setSelecionado(evento)
-        setAviso('Evento criado com sucesso.')
-    }, [])
+        setAviso(estavaEditando ? 'Evento atualizado com sucesso.' : 'Evento criado com sucesso.')
+    }, [eventoParaEditar])
 
     return (
         <main className={`eventos ${selecionado ? 'has-details' : ''}`}>
@@ -369,7 +393,10 @@ export function Eventos() {
                             ref={criarEventoRef}
                             type="button"
                             className="eventos-criar"
-                            onClick={() => setCriacaoAberta(true)}
+                            onClick={() => {
+                                setEventoParaEditar(null)
+                                setCriacaoAberta(true)
+                            }}
                         >
                             <img src="/icon-mais.svg" alt="" />
                             <span>Criar evento</span>
@@ -432,7 +459,7 @@ export function Eventos() {
                         className={`eventos-criar-gaveta ${criacaoAberta ? 'is-open' : 'is-closing'}`}
                         role="dialog"
                         aria-modal="true"
-                        aria-label="Criar game jam"
+                        aria-label={eventoParaEditar ? 'Editar evento' : 'Criar game jam'}
                         aria-hidden={!criacaoAberta}
                     >
                         <button
@@ -440,7 +467,7 @@ export function Eventos() {
                             type="button"
                             className="eventos-criar-voltar"
                             onClick={fecharCriacao}
-                            aria-label="Fechar criação de evento"
+                            aria-label="Fechar painel de evento"
                             tabIndex={criacaoAberta ? 0 : -1}
                         >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -449,7 +476,9 @@ export function Eventos() {
                         </button>
                         <div className="eventos-criar-conteudo">
                             <CriarEvento
+                                key={eventoParaEditar?.id ?? 'novo'}
                                 emPainel
+                                eventoParaEditar={eventoParaEditar}
                                 aoFechar={fecharCriacao}
                                 aoCriar={aoCriarEvento}
                             />
@@ -473,6 +502,7 @@ export function Eventos() {
                 bibliotecaIds={bibliotecaIds}
                 comprasIds={comprasIds}
                 onAddBiblioteca={adicionarJogoBiblioteca}
+                onEditar={isAdmin ? abrirEdicaoEvento : undefined}
                 notice={aviso}
             />
         </main>

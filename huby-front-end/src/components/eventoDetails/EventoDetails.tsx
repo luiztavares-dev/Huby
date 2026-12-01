@@ -383,6 +383,7 @@ interface EventoDetailsProps {
     bibliotecaIds: Set<string>
     comprasIds: Set<string>
     onAddBiblioteca: (jogoId: string) => void | Promise<void>
+    onEditar?: (evento: EventoApi) => void
     notice?: string | null
 }
 
@@ -393,6 +394,7 @@ export function EventoDetails({
     bibliotecaIds,
     comprasIds,
     onAddBiblioteca,
+    onEditar,
     notice
 }: EventoDetailsProps) {
     const [ultimoEvento, setUltimoEvento] = useState<EventoApi | null>(null)
@@ -844,6 +846,16 @@ export function EventoDetails({
                     )}
 
                     <div className="evento-acoes">
+                        {onEditar && (
+                            <button
+                                type="button"
+                                className="evento-acao is-admin"
+                                onClick={() => onEditar(atual)}
+                            >
+                                Editar evento
+                            </button>
+                        )}
+
                         <button
                             type="button"
                             className="evento-acao is-primaria"

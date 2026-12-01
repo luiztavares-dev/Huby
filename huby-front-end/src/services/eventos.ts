@@ -375,6 +375,28 @@ export async function criarEvento(evento: NovoEventoApi, signal?: AbortSignal): 
     return resposta.json() as Promise<EventoApi>
 }
 
+export async function editarEvento(
+    id: string,
+    adminId: string,
+    evento: NovoEventoApi,
+    signal?: AbortSignal
+): Promise<EventoApi> {
+    const resposta = await fetch(
+        `${API_URL}/api/eventos/${encodeURIComponent(id)}?adminId=${encodeURIComponent(adminId)}`,
+        {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(evento),
+            signal
+        }
+    )
+    if (!resposta.ok) {
+        const corpo = await resposta.json().catch(() => null) as { mensagem?: string } | null
+        throw new Error(corpo?.mensagem ?? `Não foi possível atualizar o evento (HTTP ${resposta.status}).`)
+    }
+    return resposta.json() as Promise<EventoApi>
+}
+
 export async function enviarEntrega(
     eventoId: string,
     equipeId: string,

@@ -1,5 +1,7 @@
 package com.example.loginsimples;
 
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -238,6 +240,97 @@ public class EventosController {
         evento.setParticipantes(0);
         evento.setEquipesInscritas(0);
         evento.setSorteioRealizado(false);
+        return eventoService.apresentar(conteudoRepository.save(evento));
+    }
+
+    @PutMapping("/{id}")
+    public Conteudo editar(
+            @PathVariable String id,
+            @RequestParam String adminId,
+            @RequestBody CriarEventoDTO dto) {
+
+        Usuario admin = usuarioRepository.findById(adminId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin não encontrado."));
+
+        if (admin.getLogin() == null || !admin.getLogin().equalsIgnoreCase("huby.oficial@gmail.com")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Apenas a conta oficial pode editar eventos.");
+        }
+
+        Conteudo evento = conteudoRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Evento não encontrado."));
+
+        if (evento.getTipo() != TipoConteudo.EVENTO && evento.getTipo() != TipoConteudo.GAME_JAM) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O conteúdo informado não é um evento.");
+        }
+
+        if (dto == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados inválidos para edição.");
+        }
+
+        if (dto.titulo() != null && dto.titulo().trim().length() >= 3) {
+            evento.setTitulo(dto.titulo().trim());
+        }
+        if (dto.descricao() != null) {
+            String desc = dto.descricao().trim();
+            evento.setDescricao(desc);
+            evento.setDescricaoLonga(desc);
+        }
+        if (dto.imagem() != null) {
+            evento.setImagem(dto.imagem().trim());
+        }
+        if (dto.bannerUrl() != null) {
+            evento.setBannerUrl(dto.bannerUrl().trim());
+        }
+        if (dto.tema() != null) {
+            evento.setTema(dto.tema().trim());
+        }
+        if (dto.local() != null) {
+            evento.setLocal(dto.local().trim());
+        }
+        if (dto.tags() != null) {
+            evento.setTags(dto.tags());
+        }
+        if (dto.regras() != null) {
+            evento.setRegras(dto.regras());
+        }
+        if (dto.contatos() != null) {
+            evento.setContatos(dto.contatos());
+        }
+        if (dto.tipoPremiacao() != null) {
+            evento.setTipoPremiacao(dto.tipoPremiacao().trim());
+        }
+        if (dto.premios() != null) {
+            evento.setPremios(normalizarPremios(dto.premios()));
+        }
+        if (dto.modeloEquipe() != null) {
+            String modelo = dto.modeloEquipe().trim().toUpperCase();
+            if (List.of("COMUM", "SURPRESA", "INDIVIDUAL").contains(modelo)) {
+                evento.setModeloEquipe(modelo);
+            }
+        }
+        if (dto.tamanhoEquipe() != null && dto.tamanhoEquipe() >= 2 && dto.tamanhoEquipe() <= 30) {
+            evento.setTamanhoEquipe(dto.tamanhoEquipe());
+        }
+        if (dto.inscricoesInicio() != null) evento.setInscricoesInicio(dto.inscricoesInicio());
+        if (dto.inscricoesFim() != null) {
+            evento.setInscricoesFim(dto.inscricoesFim());
+            evento.setInscricoesAte(PeriodoEvento.dataLegacy(dto.inscricoesFim()));
+        }
+        if (dto.desenvolvimentoInicio() != null) {
+            evento.setDesenvolvimentoInicio(dto.desenvolvimentoInicio());
+            evento.setDataInicio(PeriodoEvento.dataLegacy(dto.desenvolvimentoInicio()));
+        }
+        if (dto.desenvolvimentoFim() != null) {
+            evento.setDesenvolvimentoFim(dto.desenvolvimentoFim());
+            evento.setDataFim(PeriodoEvento.dataLegacy(dto.desenvolvimentoFim()));
+        }
+        if (dto.analiseInicio() != null) evento.setAnaliseInicio(dto.analiseInicio());
+        if (dto.analiseFim() != null) evento.setAnaliseFim(dto.analiseFim());
+        if (dto.dataPremiacao() != null) evento.setDataPremiacao(dto.dataPremiacao());
+        if (dto.cronograma() != null && !dto.cronograma().isEmpty()) {
+            evento.setCronograma(dto.cronograma());
+        }
+
         return eventoService.apresentar(conteudoRepository.save(evento));
     }
 

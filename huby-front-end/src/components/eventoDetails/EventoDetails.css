@@ -849,3 +849,14 @@
 .evento-detalhe-embutido .inscricao-sucesso button + button {
     margin-left: 8px;
 }
+
+.evento-acao.is-admin {
+    background-color: transparent;
+    color: var(--pink);
+    border: 1px solid var(--pink);
+}
+
+.evento-acao.is-admin:hover:not(:disabled) {
+    background-color: var(--pink);
+    color: var(--white);
+}

@@ -3,7 +3,7 @@ import type { ChangeEvent, FormEvent, PointerEvent as ReactPointerEvent } from '
 import { useNavigate } from 'react-router-dom'
 
 import { Select } from '../../components/select/Select'
-import { criarEvento, type EventoApi, type NovoEventoApi } from '../../services/eventos'
+import { criarEvento, editarEvento, type EventoApi, type NovoEventoApi } from '../../services/eventos'
 import { enviarImagemParaCloudinary } from '../../services/uploads'
 import './CriarEvento.css'
 
@@ -217,11 +217,12 @@ function HorasInfinitas({ valor, aoSelecionar }: { valor: string; aoSelecionar: 
 
 type CriarEventoProps = {
     emPainel?: boolean
+    eventoParaEditar?: EventoApi | null
     aoFechar?: () => void
     aoCriar?: (evento: EventoApi) => void
 }
 
-export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEventoProps = {}) {
+export function CriarEvento({ emPainel = false, eventoParaEditar = null, aoFechar, aoCriar }: CriarEventoProps = {}) {
     const navigate = useNavigate()
     const capaRef = useRef<HTMLInputElement | null>(null)
     const fechar = () => {
@@ -244,34 +245,51 @@ export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEvento
         }
     }, [])
 
-    const [nome, setNome] = useState('')
-    const [tagEvento, setTagEvento] = useState<TagEvento>('GAME JAM')
-    const [tema, setTema] = useState('')
-    const [descricao, setDescricao] = useState('')
-    const [capa, setCapa] = useState('')
+    const [nome, setNome] = useState(() => eventoParaEditar?.titulo ?? '')
+    const [tagEvento, setTagEvento] = useState<TagEvento>(() => {
+        const primeira = eventoParaEditar?.tags?.[0] as TagEvento | undefined
+        return tagsEvento.some((t) => t.value === primeira) ? (primeira as TagEvento) : 'GAME JAM'
+    })
+    const [tema, setTema] = useState(() => eventoParaEditar?.tema ?? '')
+    const [descricao, setDescricao] = useState(() => eventoParaEditar?.descricaoLonga || eventoParaEditar?.descricao || '')
+    const [capa, setCapa] = useState(() => eventoParaEditar?.imagem ?? '')
     const [enviandoImagem, setEnviandoImagem] = useState<'capa' | null>(null)
-    const [tipoPremiacao, setTipoPremiacao] = useState<TipoPremiacao>('SEM_PREMIACAO')
-    const [premiosDinheiro, setPremiosDinheiro] = useState([''])
-    const [premiosItens, setPremiosItens] = useState([''])
+    const [tipoPremiacao, setTipoPremiacao] = useState<TipoPremiacao>(() => eventoParaEditar?.tipoPremiacao ?? 'SEM_PREMIACAO')
+    const [premiosDinheiro, setPremiosDinheiro] = useState<string[]>(() => {
+        const lista = (eventoParaEditar?.premios ?? []).map((p) => p.valor ?? '').filter(Boolean)
+        return lista.length ? lista : ['']
+    })
+    const [premiosItens, setPremiosItens] = useState<string[]>(() => {
+        const lista = (eventoParaEditar?.premios ?? []).map((p) => p.descricao ?? '').filter(Boolean)
+        return lista.length ? lista : ['']
+    })
     const [crono, setCrono] = useState<Record<CronoKey, string>>(() => {
         const hoje = new Date()
+        const normalizarIso = (val?: string | null, dataLegada?: string | null, fallback?: string) => {
+            if (val) return val.slice(0, 16)
+            if (dataLegada) return `${dataLegada.slice(0, 10)}T09:00`
+            return fallback ?? toIsoComHora(hoje)
+        }
+
         return {
-            inscricaoInicio: toIsoComHora(hoje),
-            inscricaoFim: toIsoComHora(adicionarDias(hoje, 7)),
-            desenvolvimentoInicio: toIsoComHora(adicionarDias(hoje, 7)),
-            desenvolvimentoFim: toIsoComHora(adicionarDias(hoje, 14)),
-            analiseInicio: toIsoComHora(adicionarDias(hoje, 14)),
-            analiseFim: toIsoComHora(adicionarDias(hoje, 21)),
-            resultado: toIsoComHora(adicionarDias(hoje, 21))
+            inscricaoInicio: normalizarIso(eventoParaEditar?.inscricoesInicio, null, toIsoComHora(hoje)),
+            inscricaoFim: normalizarIso(eventoParaEditar?.inscricoesFim, eventoParaEditar?.inscricoesAte, toIsoComHora(adicionarDias(hoje, 7))),
+            desenvolvimentoInicio: normalizarIso(eventoParaEditar?.desenvolvimentoInicio, eventoParaEditar?.dataInicio, toIsoComHora(adicionarDias(hoje, 7))),
+            desenvolvimentoFim: normalizarIso(eventoParaEditar?.desenvolvimentoFim, eventoParaEditar?.dataFim, toIsoComHora(adicionarDias(hoje, 14))),
+            analiseInicio: normalizarIso(eventoParaEditar?.analiseInicio, eventoParaEditar?.dataFim, toIsoComHora(adicionarDias(hoje, 14))),
+            analiseFim: normalizarIso(eventoParaEditar?.analiseFim, eventoParaEditar?.dataFim, toIsoComHora(adicionarDias(hoje, 21))),
+            resultado: normalizarIso(eventoParaEditar?.dataPremiacao, eventoParaEditar?.dataFim, toIsoComHora(adicionarDias(hoje, 21)))
         }
     })
     const [agora, setAgora] = useState(() => Date.now())
     const [picker, setPicker] = useState<CronoKey | null>('inscricaoInicio')
     const [mesPicker, setMesPicker] = useState(() => new Date(2026, 3, 1))
-    const [regras, setRegras] = useState('')
-    const [modelo, setModelo] = useState<'COMUM' | 'SURPRESA' | 'INDIVIDUAL'>('COMUM')
-    const [tamanhoEquipe, setTamanhoEquipe] = useState(4)
-    const [contatos, setContatos] = useState([''])
+    const [regras, setRegras] = useState(() => (eventoParaEditar?.regras ?? []).join('\n'))
+    const [modelo, setModelo] = useState<'COMUM' | 'SURPRESA' | 'INDIVIDUAL'>(() => eventoParaEditar?.modeloEquipe ?? 'COMUM')
+    const [tamanhoEquipe, setTamanhoEquipe] = useState(() => eventoParaEditar?.tamanhoEquipe ?? 4)
+    const [contatos, setContatos] = useState<string[]>(() =>
+        eventoParaEditar?.contatos?.length ? eventoParaEditar.contatos : ['']
+    )
     const [enviando, setEnviando] = useState(false)
     const [erro, setErro] = useState<string | null>(null)
 
@@ -360,7 +378,7 @@ export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEvento
     const enviar = async (event: FormEvent) => {
         event.preventDefault()
         if (!perfil.id) {
-            setErro('Entre na sua conta antes de criar uma jam.')
+            setErro('Entre na sua conta antes de continuar.')
             return
         }
         if (!nome.trim()) {
@@ -421,14 +439,16 @@ export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEvento
         }
 
         const payload: NovoEventoApi = {
-            criadorId: perfil.id,
-            tipo: 'GAME_JAM',
+            criadorId: eventoParaEditar?.criadorId || perfil.id,
+            tipo: eventoParaEditar?.tipo === 'EVENTO' ? 'EVENTO' : 'GAME_JAM',
             titulo: nome.trim(),
             descricao: descricao.trim(),
             imagem: capa || undefined,
-            organizador: perfil.nomeExibicao || perfil.username || '',
+            organizador: eventoParaEditar
+                ? (eventoParaEditar.desenvolvedor || '')
+                : (perfil.nomeExibicao || perfil.username || ''),
             tema: tema.trim(),
-            local: '',
+            local: eventoParaEditar?.local || '',
             dataInicio: isoData(crono.desenvolvimentoInicio),
             dataFim: isoData(crono.desenvolvimentoFim),
             inscricoesAte: isoData(crono.inscricaoFim),
@@ -457,14 +477,17 @@ export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEvento
         setEnviando(true)
         setErro(null)
         try {
-            const evento = await criarEvento(payload)
+            const evento = eventoParaEditar
+                ? await editarEvento(eventoParaEditar.id, perfil.id, payload)
+                : await criarEvento(payload)
+
             if (aoCriar) {
                 aoCriar(evento)
             } else {
                 navigate('/eventos')
             }
         } catch (error) {
-            setErro(error instanceof Error ? error.message : 'Não foi possível criar a jam.')
+            setErro(error instanceof Error ? error.message : 'Não foi possível salvar o evento.')
         } finally {
             setEnviando(false)
         }
@@ -532,7 +555,7 @@ export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEvento
         <main className={`criar-jam ${emPainel ? 'criar-jam-painel' : ''}`}>
             <header className="criar-jam-topo">
                 {!emPainel && <button type="button" onClick={fechar} aria-label="Voltar">‹</button>}
-                <span>Criar game jam</span>
+                <span>{eventoParaEditar ? 'Editar evento' : 'Criar game jam'}</span>
             </header>
 
             <form className="criar-jam-form" onSubmit={enviar}>
@@ -566,8 +589,8 @@ export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEvento
                 </div>
 
                 <section className="criar-jam-organizador">
-                    <strong>{perfil.nomeExibicao || 'Organizador'}</strong>
-                    <span>@{perfil.username || 'organizador'}</span>
+                    <strong>{eventoParaEditar ? (eventoParaEditar.desenvolvedor || 'Organizador') : (perfil.nomeExibicao || 'Organizador')}</strong>
+                    <span>{eventoParaEditar ? 'Editando como administrador' : `@${perfil.username || 'organizador'}`}</span>
                 </section>
 
                 <label className="criar-jam-field">
@@ -765,7 +788,9 @@ export function CriarEvento({ emPainel = false, aoFechar, aoCriar }: CriarEvento
 
                 <div className="criar-jam-acoes">
                     <button type="button" onClick={fechar}>Cancelar</button>
-                    <button type="submit" disabled={enviando}>{enviando ? 'Enviando...' : 'Enviar'}</button>
+                    <button type="submit" disabled={enviando}>
+                        {enviando ? 'Salvando...' : eventoParaEditar ? 'Salvar alterações' : 'Enviar'}
+                    </button>
                 </div>
             </form>
         </main>
