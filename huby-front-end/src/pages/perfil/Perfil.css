@@ -1881,3 +1881,20 @@
   height: 16px;
   object-fit: contain;
 }
+
+.perfil-stat-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.drawer-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--white);
+  letter-spacing: -0.01em;
+}

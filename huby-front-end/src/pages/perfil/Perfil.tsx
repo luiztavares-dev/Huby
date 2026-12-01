@@ -622,6 +622,7 @@ export function Perfil() {
   const nomeExclusaoRef = useRef<HTMLInputElement | null>(null);
 
   const [gavetaAberta, setGavetaAberta] = useState<boolean | null>(null);
+  const [modoGaveta, setModoGaveta] = useState<'todos' | 'seguidores' | 'seguindo'>('todos');
   const [todosUsuarios, setTodosUsuarios] = useState<UsuarioData[]>([]);
   const [buscaUsuario, setBuscaUsuario] = useState('');
   const [menuAbertoId, setMenuAbertoId] = useState<string | null>(null);
@@ -631,6 +632,13 @@ export function Perfil() {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+
+  const abrirGaveta = (modo: 'todos' | 'seguidores' | 'seguindo') => {
+    setModoGaveta(modo);
+    setBuscaUsuario('');
+    setMenuAbertoId(null);
+    setGavetaAberta(true);
+  };
 
   useEffect(() => {
     const usuarioLocal = obterUsuarioLocal<UsuarioData>();
@@ -1054,11 +1062,29 @@ export function Perfil() {
   };
 
   const usuariosFiltrados = todosUsuarios
-    .filter((u) => u.id !== loggedUser.id)
+    .filter((u) => {
+      if (modoGaveta === 'seguindo') {
+        return (perfilData.seguindo || []).includes(u.id);
+      }
+      if (modoGaveta === 'seguidores') {
+        return (perfilData.seguidores || []).includes(u.id);
+      }
+      return u.id !== loggedUser.id;
+    })
     .filter((u) => {
       const termo = buscaUsuario.toLowerCase();
-      return (u.nomeExibicao || '').toLowerCase().includes(termo) || (u.username || '').toLowerCase().includes(termo);
+      return (
+        (u.nomeExibicao || '').toLowerCase().includes(termo) ||
+        (u.username || '').toLowerCase().includes(termo)
+      );
     });
+
+  const tituloGaveta =
+    modoGaveta === 'seguidores'
+      ? `Seguidores (${perfilData.seguidores?.length || 0})`
+      : modoGaveta === 'seguindo'
+        ? `Seguindo (${perfilData.seguindo?.length || 0})`
+        : 'Encontrar pessoas';
 
   return (
     <>
@@ -1099,13 +1125,23 @@ export function Perfil() {
         </button>
 
         <div className="drawer-inner">
+          <h3 className="drawer-title">{tituloGaveta}</h3>
+
           <div className="drawer-search-wrap">
-            <input type="text" placeholder="Encontre novas pessoas" value={buscaUsuario} onChange={(e) => setBuscaUsuario(e.target.value)} />
+            <input
+              type="text"
+              placeholder={modoGaveta === 'todos' ? 'Encontre novas pessoas' : 'Buscar na lista...'}
+              value={buscaUsuario}
+              onChange={(e) => setBuscaUsuario(e.target.value)}
+            />
           </div>
 
           <div className="drawer-users-list">
-            {usuariosFiltrados.length === 0 ? ( <p className="drawer-empty">Nenhum usuário encontrado.</p> ) : (
+            {usuariosFiltrados.length === 0 ? (
+              <p className="drawer-empty">Nenhum usuário encontrado.</p>
+            ) : (
               usuariosFiltrados.map((outroUser) => {
+                const isEuMesmo = outroUser.id === loggedUser.id;
                 const jaSigo = loggedUser.seguindo?.includes(outroUser.id) || false;
                 const nomeExib = outroUser.nomeExibicao || outroUser.login.split('@')[0];
                 const arrobaExib = outroUser.username || outroUser.login.split('@')[0];
@@ -1116,7 +1152,7 @@ export function Perfil() {
                     className={`drawer-user-pill ${jaSigo ? 'seguindo' : ''}`}
                     onClick={() => {
                       setGavetaAberta(false);
-                      navigate(`/perfil/${outroUser.id}`);
+                      navigate(isEuMesmo ? '/perfil' : `/perfil/${outroUser.id}`);
                     }}
                   >
                     <div className="drawer-user-left">
@@ -1130,39 +1166,41 @@ export function Perfil() {
                       </div>
                     </div>
 
-                    <div className="drawer-user-actions">
-                      {!jaSigo && (
-                        <button
-                          className="drawer-action-btn"
-                          onClick={(e) => { e.stopPropagation(); handleAlternarSeguir(outroUser.id); }}
-                        >
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="20" y1="8" x2="20" y2="14" /><line x1="23" y1="11" x2="17" y2="11" />
-                          </svg>
-                        </button>
-                      )}
-
-                      <div className="dropdown-container">
-                        <button
-                          className="drawer-action-btn"
-                          onClick={(e) => { e.stopPropagation(); setMenuAbertoId(menuAbertoId === outroUser.id ? null : outroUser.id); }}
-                        >
-                          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
-                        </button>
-                        {menuAbertoId === outroUser.id && (
-                          <div className="user-options-menu" onMouseLeave={() => setMenuAbertoId(null)} onClick={(e) => e.stopPropagation()}>
-                            {jaSigo && (
-                              <button onClick={() => { handleAlternarSeguir(outroUser.id); setMenuAbertoId(null); }}>
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="23" y1="11" x2="17" y2="11" /></svg>
-                                Deixar de Seguir
-                              </button>
-                            )}
-                            <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><line x1="5.7" y1="5.7" x2="18.3" y2="18.3" /></svg> Bloquear</button>
-                            <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg> Denunciar</button>
-                          </div>
+                    {!isEuMesmo && (
+                      <div className="drawer-user-actions">
+                        {!jaSigo && (
+                          <button
+                            className="drawer-action-btn"
+                            onClick={(e) => { e.stopPropagation(); handleAlternarSeguir(outroUser.id); }}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="20" y1="8" x2="20" y2="14" /><line x1="23" y1="11" x2="17" y2="11" />
+                            </svg>
+                          </button>
                         )}
+
+                        <div className="dropdown-container">
+                          <button
+                            className="drawer-action-btn"
+                            onClick={(e) => { e.stopPropagation(); setMenuAbertoId(menuAbertoId === outroUser.id ? null : outroUser.id); }}
+                          >
+                            <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
+                          </button>
+                          {menuAbertoId === outroUser.id && (
+                            <div className="user-options-menu" onMouseLeave={() => setMenuAbertoId(null)} onClick={(e) => e.stopPropagation()}>
+                              {jaSigo && (
+                                <button onClick={() => { handleAlternarSeguir(outroUser.id); setMenuAbertoId(null); }}>
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="23" y1="11" x2="17" y2="11" /></svg>
+                                  Deixar de Seguir
+                                </button>
+                              )}
+                              <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><line x1="5.7" y1="5.7" x2="18.3" y2="18.3" /></svg> Bloquear</button>
+                              <button className="btn-perigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg> Denunciar</button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 );
               })
@@ -1216,7 +1254,7 @@ export function Perfil() {
             <button className="circle-action-btn" onClick={() => setEditandoMidia(!editandoMidia)}>✎</button>
           )}
 
-          <button className="circle-action-btn" onClick={() => setGavetaAberta(true)} title="Encontrar Pessoas">
+          <button className="circle-action-btn" onClick={() => abrirGaveta('todos')} title="Encontrar Pessoas">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
           </button>
         </div>
@@ -1245,7 +1283,14 @@ export function Perfil() {
         </div>
 
         <div className="perfil-identidade">
-          <span className="perfil-stat">Seguindo <strong>{perfilData.seguindo?.length || 0}</strong></span>
+          <button
+            type="button"
+            className="perfil-stat perfil-stat-btn"
+            onClick={() => abrirGaveta('seguindo')}
+          >
+            Seguindo <strong>{perfilData.seguindo?.length || 0}</strong>
+          </button>
+
           <div className="perfil-nomes">
             {isOwner && editandoIdentidade ? (
               <div className="identidade-editor-box">
@@ -1269,7 +1314,14 @@ export function Perfil() {
               </>
             )}
           </div>
-          <span className="perfil-stat"><strong>{perfilData.seguidores?.length || 0}</strong> Seguidores</span>
+
+          <button
+            type="button"
+            className="perfil-stat perfil-stat-btn"
+            onClick={() => abrirGaveta('seguidores')}
+          >
+            <strong>{perfilData.seguidores?.length || 0}</strong> Seguidores
+          </button>
         </div>
 
         {isOwner && editandoMidia && (
