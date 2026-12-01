@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -18,9 +19,11 @@ public class HomeController {
     private static final int LIMITE_POR_CARROSSEL = 10;
 
     private final ConteudoRepository conteudoRepository;
+    private final EventoService eventoService;
 
-    public HomeController(ConteudoRepository conteudoRepository) {
+    public HomeController(ConteudoRepository conteudoRepository, EventoService eventoService) {
         this.conteudoRepository = conteudoRepository;
+        this.eventoService = eventoService;
     }
 
     public record CarrosselDTO(String id, String titulo, String subtitulo, List<Conteudo> itens) {
@@ -28,11 +31,35 @@ public class HomeController {
 
     @GetMapping("/carrosseis")
     public List<CarrosselDTO> carrosseis() {
+        LocalDate hoje = LocalDate.now();
         List<CarrosselDTO> carrosseis = new ArrayList<>();
         List<Conteudo> jogos = conteudoRepository
                 .findByTipoOrderByRelevanciaDescNotaDesc(TipoConteudo.JOGO);
+        List<Conteudo> eventos = limitar(conteudoRepository
+                .findByTipoInOrderByDataInicioAsc(List.of(TipoConteudo.EVENTO, TipoConteudo.GAME_JAM))
+                .stream()
+                .filter(evento -> evento.getDataFim() == null || !evento.getDataFim().isBefore(hoje))
+                .toList());
 
-        Optional<Conteudo> ultimaJam = conteudoRepository.findFirstByTipoOrderByDataFimDesc(TipoConteudo.GAME_JAM);
+        if (eventos.isEmpty()) {
+            eventos = limitar(conteudoRepository
+                    .findByTipoInOrderByDataInicioDesc(List.of(TipoConteudo.EVENTO, TipoConteudo.GAME_JAM)));
+        }
+
+        if (!eventos.isEmpty()) {
+            carrosseis.add(new CarrosselDTO(
+                    "eventos",
+                    "Eventos",
+                    "Inscreva-se, forme sua equipe e participe",
+                    eventoService.apresentar(eventos)
+            ));
+        }
+
+        Optional<Conteudo> ultimaJam = conteudoRepository
+                .findByTipoOrderByDataFimDesc(TipoConteudo.GAME_JAM)
+                .stream()
+                .filter(jam -> jam.getDataFim() != null && !jam.getDataFim().isAfter(hoje))
+                .findFirst();
 
         ultimaJam.ifPresent(jam -> adicionarCarrossel(
                 carrosseis,

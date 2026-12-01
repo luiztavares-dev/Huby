@@ -5,11 +5,15 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Popula a coleção de conteúdos com dados fictícios.
@@ -22,11 +26,33 @@ public class DataSeeder implements CommandLineRunner {
     private final ConteudoRepository repository;
     private final FuncaoEquipeRepository funcaoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final EquipeRepository equipeRepository;
 
     @Value("${huby.seed.enabled:true}")
     private boolean seedEnabled;
 
     private static final List<String> CARGOS_SEED = List.of("DONO", "ADMIN", "MEMBRO", "MEMBRO");
+    private static final List<String> EVENTOS_COM_INSCRICOES_DEMO = List.of(
+            "jam-polvo-2026-03",
+            "jam-global-2026",
+            "jam-brasil-2026",
+            "evento-insperarte",
+            "evento-devs-independentes",
+            "evento-mostra-jundu",
+            "evento-pixel-fest",
+            "jam-da-mare-2026",
+            "jam-ludum-dare-60"
+    );
+    private static final List<String> NOMES_EQUIPES_DEMO = List.of(
+            "Maré Criativa", "Ponto de Partida", "Nuvem de Pixels", "Quati Cósmico", "Pixel & Prosa"
+    );
+    private static final List<String> FUNCOES_DEMO = List.of(
+            "Programador", "Game Designer", "Artista 2D", "Roteirista", "Compositor"
+    );
+    private static final List<String> EXPERIENCIAS_DEMO = List.of(
+            "INICIANTE", "INTERMEDIARIO", "AVANCADO"
+    );
+    private static final int LIMITE_EQUIPES_DEMO = 5;
 
     private static final String[] PEDIDOS_SEED = {
             "Estou procurando gente pra testar meu jogo e quero ajudar nos outros também.",
@@ -40,12 +66,59 @@ public class DataSeeder implements CommandLineRunner {
             "Encontro da semana que vem vai ser sobre balanceamento. Trouxeram um caso real do jogo de plataforma?"
     };
 
+    /** Janela de cada evento demo em dias em relação a hoje (início, fim). */
+    private static final Map<String, JanelaDemo> JANELAS_DEMO = Map.ofEntries(
+            Map.entry("jam-polvo-2026-03", new JanelaDemo(-25, -23)),
+            Map.entry("jam-global-2026", new JanelaDemo(-210, -208)),
+            Map.entry("jam-brasil-2026", new JanelaDemo(-130, -128)),
+            Map.entry("evento-insperarte", new JanelaDemo(-3, -1)),
+            Map.entry("evento-devs-independentes", new JanelaDemo(12, 12)),
+            Map.entry("evento-mostra-jundu", new JanelaDemo(47, 48)),
+            Map.entry("evento-pixel-fest", new JanelaDemo(20, 21)),
+            Map.entry("jam-da-mare-2026", new JanelaDemo(4, 6)),
+            Map.entry("jam-ludum-dare-60", new JanelaDemo(18, 20))
+    );
+
+    /** Quantidade de dias atrás em que cada jogo/comunidade demo foi publicado. */
+    private static final Map<String, Integer> PUBLICACOES_DEMO = Map.ofEntries(
+            Map.entry("jogo-silksong", 12),
+            Map.entry("jogo-jundu", 20),
+            Map.entry("jogo-semente-zero", 22),
+            Map.entry("jogo-coral-em-fluxo", 24),
+            Map.entry("jogo-ruido-branco", 23),
+            Map.entry("jogo-linha-de-mare", 24),
+            Map.entry("jogo-jardim-de-vidro", 25),
+            Map.entry("jogo-arquivo-07", 26),
+            Map.entry("jogo-cidade-submersa", 75),
+            Map.entry("jogo-orbita-baixa", 95),
+            Map.entry("jogo-brasa-de-vidro", 8),
+            Map.entry("jogo-mapa-de-areia", 9),
+            Map.entry("jogo-piquenique-sideral", 10),
+            Map.entry("jogo-coracao-de-cobre", 11),
+            Map.entry("jogo-vale-das-engrenagens", 13),
+            Map.entry("jogo-entre-trens", 14),
+            Map.entry("jogo-sob-pressao", 15),
+            Map.entry("jogo-cartas-de-marte", 28),
+            Map.entry("comunidade-coletivo-polvo", 60),
+            Map.entry("comunidade-ggj-brasil", 120),
+            Map.entry("comunidade-huby-devs", 90),
+            Map.entry("comunidade-pixel-a-pixel", 6),
+            Map.entry("comunidade-narrativas-interativas", 9),
+            Map.entry("comunidade-indie-web-brasil", 12),
+            Map.entry("comunidade-acessibilidade-jogos", 15)
+    );
+
+    private record JanelaDemo(int inicio, int fim) {
+    }
+
     public DataSeeder(ConteudoRepository repository,
                       FuncaoEquipeRepository funcaoRepository,
-                      UsuarioRepository usuarioRepository) {
+                      UsuarioRepository usuarioRepository,
+                      EquipeRepository equipeRepository) {
         this.repository = repository;
         this.funcaoRepository = funcaoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.equipeRepository = equipeRepository;
     }
 
     @Override
@@ -60,61 +133,365 @@ public class DataSeeder implements CommandLineRunner {
 
         if (repository.count() == 0) {
             repository.saveAll(seeds);
+        } else {
+            for (Conteudo seed : seeds) {
+                Optional<Conteudo> existente = repository.findById(seed.getId());
+
+                if (existente.isEmpty()) {
+                    repository.save(seed);
+                    continue;
+                }
+
+                Conteudo atual = existente.get();
+                boolean precisaDetalhes = atual.getInscricoesAte() == null && seed.getInscricoesAte() != null;
+                boolean precisaTamanho = atual.getTamanhoEquipe() == null && seed.getTamanhoEquipe() != null;
+                boolean precisaModelo = seed.getModeloEquipe() != null
+                        && !seed.getModeloEquipe().equals(atual.getModeloEquipe());
+                boolean precisaPreco = seed.getTipo() == TipoConteudo.JOGO
+                        && !seed.getPreco().equals(atual.getPreco());
+                boolean precisaPlataformas = seed.getTipo() == TipoConteudo.JOGO
+                        && (atual.getPlataformas() == null
+                            || !seed.getPlataformas().equals(atual.getPlataformas()));
+
+                if (precisaDetalhes || precisaTamanho || precisaModelo || precisaPreco || precisaPlataformas) {
+                    if (precisaDetalhes) {
+                        atual.setTema(seed.getTema());
+                        atual.setPremios(seed.getPremios());
+                        atual.setCronograma(seed.getCronograma());
+                        atual.setRegras(seed.getRegras());
+                        if (atual.getComentarios() == null || atual.getComentarios().isEmpty()) {
+                            atual.setComentarios(seed.getComentarios());
+                        }
+                        atual.setEquipes(seed.getEquipes());
+                        atual.setEquipesInscritas(seed.getEquipesInscritas());
+                    }
+
+                    if (precisaTamanho) {
+                        atual.setTamanhoEquipe(seed.getTamanhoEquipe());
+                    }
+
+                    if (precisaModelo) {
+                        atual.setModeloEquipe(seed.getModeloEquipe());
+                    }
+
+                    if (precisaPreco) {
+                        atual.setPreco(seed.getPreco());
+                    }
+
+                    if (precisaPlataformas) {
+                        atual.setPlataformas(seed.getPlataformas());
+                    }
+
+                    repository.save(atual);
+                }
+            }
+
+            sincronizarDadosDemo(seeds);
+        }
+
+        semearInscricoesDemo();
+        semearComunidades();
+    }
+
+    void semearInscricoesDemo() {
+        List<Usuario> usuarios = new ArrayList<>(usuarioRepository.findAll());
+        usuarios.removeIf(usuario -> usuario.getId() == null
+                || usuario.getUsername() == null
+                || usuario.getUsername().trim().length() < 2
+                || usuario.getUsername().trim().length() > 30);
+        usuarios.sort(Comparator.comparing(usuario -> usuario.getId()));
+
+        if (usuarios.isEmpty()) {
             return;
         }
 
-        for (Conteudo seed : seeds) {
-            Optional<Conteudo> existente = repository.findById(seed.getId());
-
-            if (existente.isEmpty()) {
-                repository.save(seed);
+        for (String eventoId : EVENTOS_COM_INSCRICOES_DEMO) {
+            Optional<Conteudo> encontrado = repository.findById(eventoId);
+            if (encontrado.isEmpty()) {
                 continue;
             }
 
-            Conteudo atual = existente.get();
-            boolean precisaDetalhes = atual.getInscricoesAte() == null && seed.getInscricoesAte() != null;
-            boolean precisaTamanho = atual.getTamanhoEquipe() == null && seed.getTamanhoEquipe() != null;
-            boolean precisaModelo = seed.getModeloEquipe() != null
-                    && !seed.getModeloEquipe().equals(atual.getModeloEquipe());
-            boolean precisaPreco = seed.getTipo() == TipoConteudo.JOGO
-                    && !seed.getPreco().equals(atual.getPreco());
-            boolean precisaPlataformas = seed.getTipo() == TipoConteudo.JOGO
-                    && (atual.getPlataformas() == null
-                        || !seed.getPlataformas().equals(atual.getPlataformas()));
+            Conteudo evento = encontrado.get();
+            if (evento.getTipo() != TipoConteudo.EVENTO && evento.getTipo() != TipoConteudo.GAME_JAM) {
+                continue;
+            }
 
-            if (precisaDetalhes || precisaTamanho || precisaModelo || precisaPreco || precisaPlataformas) {
-                if (precisaDetalhes) {
-                    atual.setTema(seed.getTema());
-                    atual.setInscricoesAte(seed.getInscricoesAte());
-                    atual.setPremios(seed.getPremios());
-                    atual.setCronograma(seed.getCronograma());
-                    atual.setRegras(seed.getRegras());
-                    atual.setComentarios(seed.getComentarios());
-                    atual.setEquipes(seed.getEquipes());
-                    atual.setEquipesInscritas(seed.getEquipesInscritas());
+            List<Equipe> existentes = equipeRepository.findByEventoIdOrderByCriadoEmDesc(eventoId);
+            List<Equipe> equipes = new ArrayList<>(existentes);
+            if (equipes.size() >= LIMITE_EQUIPES_DEMO) {
+                continue;
+            }
+
+            Set<String> usernamesInscritos = new HashSet<>();
+            Set<String> idsEquipes = new HashSet<>();
+            Set<String> nomesEquipes = new HashSet<>();
+            for (Equipe equipe : equipes) {
+                if (equipe.getId() != null) {
+                    idsEquipes.add(equipe.getId());
+                }
+                if (equipe.getNome() != null) {
+                    nomesEquipes.add(equipe.getNome().trim().toLowerCase(Locale.ROOT));
+                }
+                if (equipe.getIntegrantes() == null) {
+                    continue;
+                }
+                for (IntegranteEquipe integrante : equipe.getIntegrantes()) {
+                    if (integrante == null || integrante.getNomeUsuario() == null
+                            || "RECUSADO".equalsIgnoreCase(integrante.getStatus())) {
+                        continue;
+                    }
+                    usernamesInscritos.add(integrante.getNomeUsuario().trim().toLowerCase(Locale.ROOT));
+                }
+            }
+
+            Set<String> usernamesDisponiveis = new HashSet<>();
+            List<Usuario> disponiveis = new ArrayList<>(usuarios.stream()
+                    .filter(usuario -> usernamesDisponiveis.add(
+                            usuario.getUsername().trim().toLowerCase(Locale.ROOT)))
+                    .filter(usuario -> !usernamesInscritos.contains(
+                            usuario.getUsername().trim().toLowerCase(Locale.ROOT)))
+                    .toList());
+
+            String modelo = evento.getModeloEquipe() == null || evento.getModeloEquipe().isBlank()
+                    ? "COMUM" : evento.getModeloEquipe().trim().toUpperCase(Locale.ROOT);
+            if (!List.of("COMUM", "SURPRESA", "INDIVIDUAL").contains(modelo)) {
+                modelo = "COMUM";
+            }
+
+            int minimoIntegrantes = "COMUM".equals(modelo) ? 2 : 1;
+            int tamanhoMaximo = Math.max(2, evento.getTamanhoEquipe() == null ? 4 : evento.getTamanhoEquipe());
+            int equipesRestantes = LIMITE_EQUIPES_DEMO - equipes.size();
+            int tamanhoEquipe = "COMUM".equals(modelo)
+                    ? Math.min(tamanhoMaximo, Math.max(minimoIntegrantes, disponiveis.size() / equipesRestantes))
+                    : 1;
+
+            while (equipes.size() < LIMITE_EQUIPES_DEMO
+                    && disponiveis.size() >= minimoIntegrantes) {
+                int quantidadeIntegrantes = Math.min(tamanhoEquipe, disponiveis.size());
+                if (quantidadeIntegrantes < minimoIntegrantes) {
+                    break;
                 }
 
-                if (precisaTamanho) {
-                    atual.setTamanhoEquipe(seed.getTamanhoEquipe());
+                int numeroEquipe = equipes.size() + 1;
+                String idEquipe = "seed-equipe-" + eventoId + "-" + numeroEquipe;
+                while (idsEquipes.contains(idEquipe)) {
+                    numeroEquipe++;
+                    idEquipe = "seed-equipe-" + eventoId + "-" + numeroEquipe;
                 }
 
-                if (precisaModelo) {
-                    atual.setModeloEquipe(seed.getModeloEquipe());
+                List<IntegranteEquipe> integrantes = new ArrayList<>();
+                List<Usuario> lideres = new ArrayList<>(disponiveis.subList(0, quantidadeIntegrantes));
+                disponiveis.subList(0, quantidadeIntegrantes).clear();
+                for (int i = 0; i < lideres.size(); i++) {
+                    Usuario usuario = lideres.get(i);
+                    String avatar = avatarDe(usuario);
+                    integrantes.add(new IntegranteEquipe(
+                            usuario.getUsername().trim(),
+                            FUNCOES_DEMO.get((i + equipes.size()) % FUNCOES_DEMO.size()),
+                            avatar));
                 }
 
-                if (precisaPreco) {
-                    atual.setPreco(seed.getPreco());
+                Usuario lider = lideres.get(0);
+                String usernameLider = lider.getUsername().trim();
+                String nomeEquipe = "COMUM".equals(modelo)
+                        ? NOMES_EQUIPES_DEMO.get((numeroEquipe - 1) % NOMES_EQUIPES_DEMO.size())
+                        : "SURPRESA".equals(modelo)
+                                ? "Inscrição Surpresa - " + usernameLider
+                                : usernameLider;
+                if ("COMUM".equals(modelo)) {
+                    String nomeBase = nomeEquipe;
+                    int sufixo = 2;
+                    while (!nomesEquipes.add(nomeEquipe.toLowerCase(Locale.ROOT))) {
+                        nomeEquipe = nomeBase + " " + sufixo++;
+                    }
                 }
+                Equipe equipe = new Equipe();
+                equipe.setId(idEquipe);
+                equipe.setEventoId(eventoId);
+                equipe.setNome(nomeEquipe);
+                equipe.setLiderId(lider.getId());
+                equipe.setExperiencia(EXPERIENCIAS_DEMO.get((numeroEquipe - 1) % EXPERIENCIAS_DEMO.size()));
+                equipe.setModelo(modelo);
+                equipe.setAvatar(avatarDe(lider));
+                equipe.setImagem(avatarDe(lider));
+                equipe.setAbertaParaSolicitacoes("COMUM".equals(modelo)
+                        && integrantes.size() < tamanhoMaximo);
+                equipe.setAguardandoSorteio("SURPRESA".equals(modelo));
+                equipe.setIntegrantes(integrantes);
+                equipe.setCriadoEm(LocalDate.now().minusDays(numeroEquipe));
 
-                if (precisaPlataformas) {
-                    atual.setPlataformas(seed.getPlataformas());
-                }
-
-                repository.save(atual);
+                equipeRepository.save(equipe);
+                equipes.add(equipe);
+                idsEquipes.add(idEquipe);
+                nomesEquipes.add(nomeEquipe.toLowerCase(Locale.ROOT));
             }
         }
+    }
 
-        semearComunidades();
+    /**
+     * Mantém os conteúdos de demonstração atualizados: datas relativas a hoje,
+     * capas próprias, cronograma coerente e campos que possam ter ficado vazios.
+     * Conteúdos criados pelos usuários não entram aqui.
+     */
+    private void sincronizarDadosDemo(List<Conteudo> seeds) {
+        LocalDate hoje = LocalDate.now();
+
+        for (Conteudo seed : seeds) {
+            Optional<Conteudo> existente = repository.findById(seed.getId());
+            if (existente.isEmpty()) continue;
+
+            Conteudo atual = existente.get();
+            // Capas de demo são arquivos locais; imagens enviadas pelo usuário vêm de URL externa.
+            boolean capaDeDemo = atual.getImagem() == null
+                    || atual.getImagem().isBlank()
+                    || !atual.getImagem().startsWith("http");
+
+            if (capaDeDemo && seed.getImagem() != null && !seed.getImagem().isBlank()) {
+                atual.setImagem(seed.getImagem());
+            }
+
+            if (atual.getTipo() == TipoConteudo.JOGO
+                    && midiasDeDemo(atual.getMidias())
+                    && seed.getMidias() != null && !seed.getMidias().isEmpty()) {
+                atual.setMidias(new ArrayList<>(seed.getMidias()));
+            }
+
+            // Prêmios de demonstração são normalizados no seed; atualiza os antigos formatados como texto.
+            if ((atual.getTipo() == TipoConteudo.EVENTO || atual.getTipo() == TipoConteudo.GAME_JAM)
+                    && seed.getPremios() != null) {
+                atual.setPremios(new ArrayList<>(seed.getPremios()));
+            }
+
+            JanelaDemo janela = JANELAS_DEMO.get(seed.getId());
+            if (janela != null) {
+                aplicarJanelaDemo(atual, hoje.plusDays(janela.inicio()), hoje.plusDays(janela.fim()));
+            } else {
+                Integer dias = PUBLICACOES_DEMO.get(seed.getId());
+                if (dias != null) {
+                    atual.setDataPublicacao(hoje.minusDays(dias));
+                }
+            }
+
+            preencherSeVazio(atual, seed);
+            repository.save(atual);
+        }
+    }
+
+    private void preencherSeVazio(Conteudo atual, Conteudo seed) {
+        if ((atual.getTema() == null || atual.getTema().isBlank()) && seed.getTema() != null) {
+            atual.setTema(seed.getTema());
+        }
+        if ((atual.getDescricaoLonga() == null || atual.getDescricaoLonga().isBlank())
+                && seed.getDescricaoLonga() != null) {
+            atual.setDescricaoLonga(seed.getDescricaoLonga());
+        }
+        if ((atual.getTags() == null || atual.getTags().isEmpty())
+                && seed.getTags() != null && !seed.getTags().isEmpty()) {
+            atual.setTags(seed.getTags());
+        }
+        if ((atual.getPlataformas() == null || atual.getPlataformas().isEmpty())
+                && seed.getPlataformas() != null && !seed.getPlataformas().isEmpty()) {
+            atual.setPlataformas(seed.getPlataformas());
+        }
+        if ((atual.getContatos() == null || atual.getContatos().isEmpty())
+                && seed.getContatos() != null && !seed.getContatos().isEmpty()) {
+            atual.setContatos(seed.getContatos());
+        }
+        if ((atual.getLocal() == null || atual.getLocal().isBlank()) && seed.getLocal() != null) {
+            atual.setLocal(seed.getLocal());
+        }
+        if ((atual.getTipoPremiacao() == null || atual.getTipoPremiacao().isBlank())
+                && seed.getTipoPremiacao() != null) {
+            atual.setTipoPremiacao(seed.getTipoPremiacao());
+        }
+        if ((atual.getPremios() == null || atual.getPremios().isEmpty())
+                && seed.getPremios() != null && !seed.getPremios().isEmpty()) {
+            atual.setPremios(seed.getPremios());
+        }
+        if ((atual.getRegras() == null || atual.getRegras().isEmpty())
+                && seed.getRegras() != null && !seed.getRegras().isEmpty()) {
+            atual.setRegras(seed.getRegras());
+        }
+        if ((atual.getComentarios() == null || atual.getComentarios().isEmpty())
+                && seed.getComentarios() != null && !seed.getComentarios().isEmpty()) {
+            atual.setComentarios(seed.getComentarios());
+        }
+        if ((atual.getEquipes() == null || atual.getEquipes().isEmpty())
+                && seed.getEquipes() != null && !seed.getEquipes().isEmpty()) {
+            atual.setEquipes(seed.getEquipes());
+        }
+        if ((atual.getCronograma() == null || atual.getCronograma().isEmpty())
+                && seed.getCronograma() != null && !seed.getCronograma().isEmpty()) {
+            atual.setCronograma(seed.getCronograma());
+        }
+    }
+
+    /** Mídias antigas ou vazias podem ser substituídas pelas capas próprias do demo. */
+    private boolean midiasDeDemo(List<MidiaConteudo> midias) {
+        if (midias == null || midias.isEmpty()) {
+            return true;
+        }
+
+        return midias.stream().allMatch(midia -> midia == null
+                || midia.getUrl() == null
+                || midia.getUrl().isBlank()
+                || !midia.getUrl().startsWith("http"));
+    }
+
+    private void aplicarJanelaDemo(Conteudo conteudo, LocalDate inicio, LocalDate fim) {
+        LocalDateTime fimInscricoes = inicio.minusDays(2).atTime(23, 59);
+
+        conteudo.setDataPublicacao(inicio.minusDays(30));
+        conteudo.setDataInicio(inicio);
+        conteudo.setDataFim(fim);
+        conteudo.setInscricoesInicio(inicio.minusDays(20).atStartOfDay());
+        conteudo.setInscricoesFim(fimInscricoes);
+        conteudo.setInscricoesAte(fimInscricoes.toLocalDate());
+        conteudo.setDesenvolvimentoInicio(inicio.atStartOfDay());
+        conteudo.setDesenvolvimentoFim(fim.atTime(23, 59));
+        conteudo.setAnaliseInicio(fim.plusDays(1).atStartOfDay());
+        conteudo.setAnaliseFim(fim.plusDays(3).atTime(23, 59));
+        conteudo.setDataPremiacao(fim.plusDays(4).atTime(19, 0));
+        conteudo.setCronograma(cronogramaDemo(inicio, fim, conteudo.getTipo()));
+    }
+
+    private List<EtapaCronograma> cronogramaDemo(LocalDate inicio, LocalDate fim, TipoConteudo tipo) {
+        LocalDateTime inscricoesInicio = inicio.minusDays(20).atStartOfDay();
+        LocalDateTime inscricoesFim = inicio.minusDays(2).atTime(23, 59);
+        LocalDateTime analiseInicio = fim.plusDays(1).atStartOfDay();
+        LocalDateTime analiseFim = fim.plusDays(3).atTime(23, 59);
+        LocalDateTime premiacao = fim.plusDays(4).atTime(19, 0);
+
+        if (tipo == TipoConteudo.GAME_JAM) {
+            LocalDateTime desenvolvimentoInicio = inicio.plusDays(1).atTime(9, 0);
+            if (desenvolvimentoInicio.isAfter(fim.atTime(18, 0))) {
+                desenvolvimentoInicio = inicio.atTime(9, 0);
+            }
+
+            return List.of(
+                    etapa("Período de inscrição", intervalo(inscricoesInicio, inscricoesFim)),
+                    etapa("Abertura e revelação do tema", momento(inicio.atTime(19, 0))),
+                    etapa("Desenvolvimento", intervalo(desenvolvimentoInicio, fim.atTime(18, 0))),
+                    etapa("Entrega dos protótipos", intervalo(fim.atTime(9, 0), fim.atTime(18, 0))),
+                    etapa("Análise e premiação", intervalo(analiseInicio, premiacao))
+            );
+        }
+
+        return List.of(
+                etapa("Período de inscrição", intervalo(inscricoesInicio, inscricoesFim)),
+                etapa("Abertura e credenciamento", momento(inicio.atTime(10, 0))),
+                etapa("Desenvolvimento e programação", intervalo(inicio.atTime(14, 0), fim.atTime(18, 0))),
+                etapa("Análise e feedbacks", intervalo(analiseInicio, analiseFim)),
+                etapa("Premiação e encerramento", momento(premiacao))
+        );
+    }
+
+    private String momento(LocalDateTime dataHora) {
+        return dataHora.toString();
+    }
+
+    private String intervalo(LocalDateTime inicio, LocalDateTime fim) {
+        return inicio + " - " + fim;
     }
 
     /**
@@ -125,7 +502,7 @@ public class DataSeeder implements CommandLineRunner {
         List<Usuario> usuarios = new ArrayList<>(usuarioRepository.findAll());
         int janela = CARGOS_SEED.size() + PEDIDOS_SEED.length;
 
-        if (usuarios.size() < janela) {
+        if (usuarios.isEmpty()) {
             return;
         }
 
@@ -142,9 +519,12 @@ public class DataSeeder implements CommandLineRunner {
             }
 
             if (semMembros) {
-                comunidade.setMembros(novosMembros(usuarios, cursor));
-                comunidade.setDonoId(comunidade.getMembros().get(0).getUsuarioId());
-                comunidade.setSolicitacoes(novosPedidos(usuarios, cursor + CARGOS_SEED.size()));
+                List<IntegranteComunidade> membros = novosMembros(usuarios, cursor);
+                if (!membros.isEmpty()) {
+                    comunidade.setMembros(membros);
+                    comunidade.setDonoId(membros.get(0).getUsuarioId());
+                    comunidade.setSolicitacoes(novosPedidos(usuarios, cursor + CARGOS_SEED.size()));
+                }
             }
 
             if (semPublicacoes) {
@@ -158,14 +538,25 @@ public class DataSeeder implements CommandLineRunner {
 
     private List<IntegranteComunidade> novosMembros(List<Usuario> usuarios, int inicio) {
         List<IntegranteComunidade> membros = new ArrayList<>();
+        Set<String> usados = new HashSet<>();
         LocalDate hoje = LocalDate.now();
 
         for (int i = 0; i < CARGOS_SEED.size(); i++) {
             Usuario usuario = usuarioNaPosicao(usuarios, inicio + i);
+            if (usuario == null || usuario.getId() == null || !usados.add(usuario.getId())) continue;
+
             IntegranteComunidade membro = new IntegranteComunidade(
                     usuario.getId(), usuario.getUsername(), avatarDe(usuario), CARGOS_SEED.get(i));
             membro.setEntrouEm(hoje.minusDays((long) (CARGOS_SEED.size() - i) * 11));
             membros.add(membro);
+        }
+
+        if (membros.isEmpty() && !usuarios.isEmpty()) {
+            Usuario usuario = usuarios.get(0);
+            IntegranteComunidade dono = new IntegranteComunidade(
+                    usuario.getId(), usuario.getUsername(), avatarDe(usuario), CARGOS_SEED.get(0));
+            dono.setEntrouEm(hoje);
+            membros.add(dono);
         }
 
         return membros;
@@ -701,7 +1092,31 @@ public class DataSeeder implements CommandLineRunner {
                         "Comunidade de desenvolvedores, artistas e testers do Huby.",
                         "Um espaço para divulgar devlogs, pedir feedback, encontrar colaboradores e acompanhar as novidades da cena independente.",
                         "/imagem-insperarte.jpg", LocalDate.of(2026, 9, 15), "Online", 850, 74, false,
-                        List.of("INDIE", "NETWORKING"))
+                        List.of("INDIE", "NETWORKING")),
+
+                comunidade("comunidade-pixel-a-pixel", "Pixel a Pixel", "Pixel a Pixel",
+                        "Um espaço para artistas e devs compartilharem pixel art, técnicas e feedback.",
+                        "Comunidade para criar sprites, cenários e animações em pixel art. Compartilhe estudos, peça feedback e encontre pessoas para colaborar em jogos retrô.",
+                        "/capas/jogo-arquivo-07.svg", LocalDate.now().minusDays(6), "Online", 420, 78, false,
+                        List.of("PIXEL ART", "ARTE", "INDIE")),
+
+                comunidade("comunidade-narrativas-interativas", "Narrativas Interativas", "Narrativas Interativas",
+                        "Roteiristas e devs exploram histórias que respondem às escolhas de quem joga.",
+                        "Um ponto de encontro para escrever diálogos, testar ramificações narrativas e trocar referências sobre histórias interativas em jogos.",
+                        "/capas/jogo-linha-de-mare.svg", LocalDate.now().minusDays(9), "Online", 315, 81, false,
+                        List.of("NARRATIVO", "ROTEIRO", "INDIE")),
+
+                comunidade("comunidade-indie-web-brasil", "Indie Web Brasil", "Indie Web Brasil",
+                        "Jogos independentes feitos para jogar direto no navegador.",
+                        "Desenvolvedores compartilham protótipos web, dicas de publicação e oportunidades para testar jogos sem precisar instalar nada.",
+                        "/capas/jogo-piquenique-sideral.svg", LocalDate.now().minusDays(12), "Brasil", 570, 83, false,
+                        List.of("NAVEGADOR", "DESENVOLVIMENTO", "INDIE")),
+
+                comunidade("comunidade-acessibilidade-jogos", "Acessibilidade em Jogos", "Acessibilidade em Jogos",
+                        "Uma comunidade para tornar jogos mais acessíveis a diferentes pessoas.",
+                        "Espaço para discutir acessibilidade desde o protótipo: controles, leitura, contraste, legendas, opções de dificuldade e testes com a comunidade.",
+                        "/capas/jogo-jardim-de-vidro.svg", LocalDate.now().minusDays(15), "Online", 260, 88, false,
+                        List.of("ACESSIBILIDADE", "DESIGN", "COMUNIDADE"))
         ));
 
         Map<String, Integer> tamanhosEquipe = Map.of(
@@ -735,9 +1150,28 @@ public class DataSeeder implements CommandLineRunner {
                 Map.entry("jogo-cartas-de-marte", 0.0)
         );
 
+        LocalDate hoje = LocalDate.now();
+
         seeds.forEach((conteudo) -> {
+            // As capas e datas abaixo substituem os valores ilustrativos dos construtores,
+            // mantendo o catálogo de demonstração sempre atual.
+            conteudo.setImagem("/capas/" + conteudo.getId() + ".svg");
+
             if (conteudo.getTipo() == TipoConteudo.JOGO) {
                 conteudo.setPreco(precosJogos.getOrDefault(conteudo.getId(), 0.0));
+                conteudo.setMidias(new ArrayList<>(List.of(
+                        new MidiaConteudo("image", conteudo.getImagem())
+                )));
+            }
+
+            JanelaDemo janela = JANELAS_DEMO.get(conteudo.getId());
+            if (janela != null) {
+                aplicarJanelaDemo(conteudo, hoje.plusDays(janela.inicio()), hoje.plusDays(janela.fim()));
+            } else {
+                Integer dias = PUBLICACOES_DEMO.get(conteudo.getId());
+                if (dias != null) {
+                    conteudo.setDataPublicacao(hoje.minusDays(dias));
+                }
             }
 
             if (conteudo.getTipo() == TipoConteudo.EVENTO || conteudo.getTipo() == TipoConteudo.GAME_JAM) {
@@ -765,7 +1199,24 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private Premio premio(int posicao, String valor, String descricao) {
-        return new Premio(posicao, valor, descricao);
+        return new Premio(posicao, normalizarValorPremio(valor), descricao);
+    }
+
+    /**
+     * Guarda o valor monetário no mesmo formato usado pela API (somente números),
+     * mantendo vazio quando o prêmio não é em dinheiro.
+     */
+    private String normalizarValorPremio(String valor) {
+        if (valor == null) return "";
+
+        String texto = valor.replaceAll("[^0-9.,]", "");
+        if (texto.isBlank()) return "";
+
+        if (!texto.contains(",") && texto.matches("\\d{1,3}(\\.\\d{3})+")) {
+            texto = texto.replace(".", "");
+        }
+
+        return texto.replace(",", ".");
     }
 
     private EtapaCronograma etapa(String titulo, String periodo) {

@@ -1,0 +1,215 @@
+.evento-card {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 350px;
+    width: 350px;
+    border: 1px solid var(--gray3);
+    border-radius: 12px;
+    background-color: var(--gray1);
+    overflow: hidden;
+    cursor: pointer;
+    text-align: left;
+    scroll-snap-align: start;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.evento-card:hover {
+    transform: translateY(-2px);
+    border-color: #5b5b5b;
+}
+
+.evento-card:focus-visible {
+    outline: 2px solid var(--pink);
+    outline-offset: 2px;
+}
+
+.evento-card.is-selected {
+    border-color: var(--pink);
+    box-shadow: 0 0 0 1px var(--pink), 0 0 18px rgba(250, 41, 95, 0.25);
+}
+
+.evento-card-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: none;
+    border-bottom: 1px solid var(--gray3);
+    background-color: var(--gray3);
+    overflow: hidden;
+}
+
+.evento-card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.3s ease;
+}
+
+.evento-card:hover .evento-card-media img {
+    transform: scale(1.04);
+}
+
+.evento-card-tag {
+    align-self: flex-start;
+    max-width: calc(100% - 28px);
+    margin: 14px 14px 8px;
+    padding: 5px 12px;
+    border: 1px solid var(--pink);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--text1);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.evento-card h3 {
+    margin: 0 14px 4px;
+    color: var(--text1);
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.evento-card-org {
+    margin: 0 14px 10px;
+    color: var(--text2);
+    font-size: 0.78rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.evento-card-inscricao {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: auto;
+    padding: 0 14px 16px;
+}
+
+.evento-card-inscricao-topo {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.evento-card-inscricao span {
+    color: var(--text2);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.evento-card-inscricao strong {
+    color: var(--text1);
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.evento-card-inscricao-base {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.evento-card-inscricao small {
+    color: #8c8c8c;
+    font-size: 0.75rem;
+    text-transform: none;
+}
+
+.evento-card-inscricao .evento-card-inscritos {
+    color: #8c8c8c;
+    font-size: 0.75rem;
+    font-weight: 400;
+    text-transform: none;
+}
+
+.evento-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    color: var(--white);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.evento-card-footer.is-premio {
+    background: linear-gradient(90deg, var(--pink) 0%, #d21d49 100%);
+}
+
+.evento-card-footer.is-sem-premio {
+    background-color: #1e1e1e;
+}
+
+.evento-card-premio {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.evento-card-premio svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.evento-card-seta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.evento-card-seta svg {
+    width: 16px;
+    height: 16px;
+}
+
+.is-sem-premio .evento-card-seta {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background-color: var(--pink);
+    color: #111;
+}
+
+.is-sem-premio .evento-card-seta svg {
+    width: 12px;
+    height: 12px;
+}
+
+@media (max-width: 900px) {
+    .evento-card {
+        flex-basis: 300px;
+        width: 300px;
+    }
+}
+
+@media (max-width: 600px) {
+    .evento-card {
+        flex-basis: 260px;
+        width: 260px;
+    }
+}

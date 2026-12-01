@@ -1,5 +1,6 @@
 package com.example.loginsimples;
 
+import org.mindrot.jbcrypt.BCrypt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -9,14 +10,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -26,13 +31,58 @@ class AuthControllerTest {
     private UsuarioRepository repository;
 
     @Mock
+    private SessaoService sessaoService;
+
+    @Mock
     private ConteudoRepository conteudoRepository;
 
     @Mock
     private EquipeRepository equipeRepository;
 
+    @Mock
+    private EventoService eventoService;
+
     @InjectMocks
     private AuthController controller;
+
+    @Test
+    void loginRetornaUsuarioESessaoAutenticada() {
+        Usuario usuario = new Usuario();
+        usuario.setId("usuario-1");
+        usuario.setLogin("dev@teste.com");
+        usuario.setSenha(BCrypt.hashpw("segredo", BCrypt.gensalt(4)));
+        when(repository.findByLogin("dev@teste.com")).thenReturn(usuario);
+        LocalDateTime expiraEm = LocalDateTime.now().plusDays(30);
+        when(sessaoService.emitir(usuario)).thenReturn(new SessaoService.SessaoEmitida("token-opaco", expiraEm));
+        Usuario credenciais = new Usuario();
+        credenciais.setLogin("dev@teste.com");
+        credenciais.setSenha("segredo");
+
+        ResponseEntity<?> resposta = controller.login(credenciais);
+
+        assertEquals(HttpStatus.OK, resposta.getStatusCode());
+        AuthController.RespostaAutenticacao dados = (AuthController.RespostaAutenticacao) resposta.getBody();
+        assertSame(usuario, dados.usuario());
+        assertEquals("token-opaco", dados.token());
+        assertEquals(expiraEm, dados.expiraEm());
+        verify(sessaoService).emitir(usuario);
+    }
+
+    @Test
+    void loginInvalidoNaoEmiteSessao() {
+        Usuario usuario = new Usuario();
+        usuario.setLogin("dev@teste.com");
+        usuario.setSenha(BCrypt.hashpw("segredo", BCrypt.gensalt(4)));
+        when(repository.findByLogin("dev@teste.com")).thenReturn(usuario);
+        Usuario credenciais = new Usuario();
+        credenciais.setLogin("dev@teste.com");
+        credenciais.setSenha("senha-errada");
+
+        ResponseEntity<?> resposta = controller.login(credenciais);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, resposta.getStatusCode());
+        verifyNoInteractions(sessaoService);
+    }
 
     @Test
     void compraAdicionaJogoAsComprasEABiblioteca() {
@@ -154,6 +204,7 @@ class AuthControllerTest {
                     .filter(conteudo -> ids.contains(conteudo.getId()))
                     .toList();
         });
+        when(eventoService.apresentar(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
 
         ResponseEntity<?> resposta = controller.buscarAtividades("usuario-1");
 

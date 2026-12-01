@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import './Navbar.css';
 import { Link } from 'react-router-dom';
+import { obterUsuarioLocal } from '../../services/sessao';
 
 interface NavbarProps {
     activeLink?: string;
@@ -11,13 +12,8 @@ export function Navbar ({activeLink}: NavbarProps) {
 
     useEffect(() => {
         const carregarFoto = () => {
-            const dadosSalvos = localStorage.getItem('huby_user');
-            if (dadosSalvos) {
-                const user = JSON.parse(dadosSalvos);
-                if (user.avatarUrl) {
-                    setAvatar(user.avatarUrl);
-                }
-            }
+            const user = obterUsuarioLocal<{ avatarUrl?: string }>();
+            setAvatar(user?.avatarUrl || 'icon-perfil.png');
         };
 
         carregarFoto();

@@ -5,6 +5,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +22,7 @@ public class Conteudo {
     private String descricaoLonga = "";
     private String desenvolvedor = "";
     private String imagem = "";
+    private List<MidiaConteudo> midias = new ArrayList<>();
 
     private List<String> tags = new ArrayList<>();
     private List<String> plataformas = new ArrayList<>();
@@ -58,14 +60,31 @@ public class Conteudo {
 
     /** Modelo de inscrição definido pela organização: COMUM, SURPRESA ou INDIVIDUAL. */
     private String modeloEquipe = "COMUM";
+    private Boolean sorteioRealizado = false;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate inscricoesAte;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm")
+    private LocalDateTime inscricoesInicio;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm")
+    private LocalDateTime inscricoesFim;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm")
+    private LocalDateTime desenvolvimentoInicio;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm")
+    private LocalDateTime desenvolvimentoFim;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm")
+    private LocalDateTime analiseInicio;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm")
+    private LocalDateTime analiseFim;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm")
+    private LocalDateTime dataPremiacao;
 
     private List<Premio> premios = new ArrayList<>();
     private List<EtapaCronograma> cronograma = new ArrayList<>();
     private List<String> regras = new ArrayList<>();
     private List<ComentarioConteudo> comentarios = new ArrayList<>();
+    private List<AvaliacaoConteudo> avaliacoesConteudo = new ArrayList<>();
     private List<String> equipes = new ArrayList<>();
     private Integer equipesInscritas = 0;
 
@@ -104,6 +123,9 @@ public class Conteudo {
 
     public String getImagem() { return imagem; }
     public void setImagem(String imagem) { this.imagem = imagem; }
+
+    public List<MidiaConteudo> getMidias() { return midias; }
+    public void setMidias(List<MidiaConteudo> midias) { this.midias = midias; }
 
     public List<String> getTags() { return tags; }
     public void setTags(List<String> tags) { this.tags = tags; }
@@ -160,8 +182,32 @@ public class Conteudo {
     public String getModeloEquipe() { return modeloEquipe; }
     public void setModeloEquipe(String modeloEquipe) { this.modeloEquipe = modeloEquipe; }
 
+    public Boolean getSorteioRealizado() { return sorteioRealizado; }
+    public void setSorteioRealizado(Boolean sorteioRealizado) { this.sorteioRealizado = sorteioRealizado; }
+
     public LocalDate getInscricoesAte() { return inscricoesAte; }
     public void setInscricoesAte(LocalDate inscricoesAte) { this.inscricoesAte = inscricoesAte; }
+
+    public LocalDateTime getInscricoesInicio() { return inscricoesInicio; }
+    public void setInscricoesInicio(LocalDateTime inscricoesInicio) { this.inscricoesInicio = inscricoesInicio; }
+
+    public LocalDateTime getInscricoesFim() { return inscricoesFim; }
+    public void setInscricoesFim(LocalDateTime inscricoesFim) { this.inscricoesFim = inscricoesFim; }
+
+    public LocalDateTime getDesenvolvimentoInicio() { return desenvolvimentoInicio; }
+    public void setDesenvolvimentoInicio(LocalDateTime desenvolvimentoInicio) { this.desenvolvimentoInicio = desenvolvimentoInicio; }
+
+    public LocalDateTime getDesenvolvimentoFim() { return desenvolvimentoFim; }
+    public void setDesenvolvimentoFim(LocalDateTime desenvolvimentoFim) { this.desenvolvimentoFim = desenvolvimentoFim; }
+
+    public LocalDateTime getAnaliseInicio() { return analiseInicio; }
+    public void setAnaliseInicio(LocalDateTime analiseInicio) { this.analiseInicio = analiseInicio; }
+
+    public LocalDateTime getAnaliseFim() { return analiseFim; }
+    public void setAnaliseFim(LocalDateTime analiseFim) { this.analiseFim = analiseFim; }
+
+    public LocalDateTime getDataPremiacao() { return dataPremiacao; }
+    public void setDataPremiacao(LocalDateTime dataPremiacao) { this.dataPremiacao = dataPremiacao; }
 
     public List<Premio> getPremios() { return premios; }
     public void setPremios(List<Premio> premios) { this.premios = premios; }
@@ -174,6 +220,11 @@ public class Conteudo {
 
     public List<ComentarioConteudo> getComentarios() { return comentarios; }
     public void setComentarios(List<ComentarioConteudo> comentarios) { this.comentarios = comentarios; }
+
+    public List<AvaliacaoConteudo> getAvaliacoesConteudo() { return avaliacoesConteudo; }
+    public void setAvaliacoesConteudo(List<AvaliacaoConteudo> avaliacoesConteudo) {
+        this.avaliacoesConteudo = avaliacoesConteudo;
+    }
 
     public List<String> getEquipes() { return equipes; }
     public void setEquipes(List<String> equipes) { this.equipes = equipes; }

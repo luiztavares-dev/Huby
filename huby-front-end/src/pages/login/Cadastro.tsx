@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGoogleLogin } from '@react-oauth/google';
+import { salvarAutenticacao } from '../../services/sessao';
 import './Cadastro.css';
 
 export function Cadastro() {
@@ -39,9 +40,10 @@ export function Cadastro() {
       const textoBruto = await resposta.text();
 
       if (resposta.ok) {
-        
-        const usuarioCriado = JSON.parse(textoBruto);
-        localStorage.setItem('huby_user', JSON.stringify(usuarioCriado));
+        if (!salvarAutenticacao(JSON.parse(textoBruto))) {
+          setMensagem('Erro: Sessão não emitida. Reinicie o backend e entre novamente.');
+          return;
+        }
         navigate('/perfil');
       } else {
     
@@ -68,8 +70,10 @@ export function Cadastro() {
         const textoBruto = await resposta.text();
 
         if (resposta.ok) {
-          const usuarioLogado = JSON.parse(textoBruto);
-          localStorage.setItem('huby_user', JSON.stringify(usuarioLogado));
+          if (!salvarAutenticacao(JSON.parse(textoBruto))) {
+            setMensagem('Erro: Sessão não emitida. Reinicie o backend e entre novamente.');
+            return;
+          }
           navigate('/perfil');
         } else {
           setMensagem(textoBruto || 'Erro ao autenticar com Google.');

@@ -11,6 +11,8 @@ public interface ConteudoRepository extends MongoRepository<Conteudo, String> {
 
     Optional<Conteudo> findFirstByTipoOrderByDataFimDesc(TipoConteudo tipo);
 
+    List<Conteudo> findByTipoOrderByDataFimDesc(TipoConteudo tipo);
+
     /** Comunidades que têm o usuário como membro; a lista embutida exige consulta aninhada. */
     @Query("{ 'tipo': 'COMUNIDADE', 'membros.usuarioId': ?0 }")
     List<Conteudo> findComunidadesDoMembro(String usuarioId);
@@ -31,10 +33,14 @@ public interface ConteudoRepository extends MongoRepository<Conteudo, String> {
 
     List<Conteudo> findByTipoInOrderByDataInicioAsc(List<TipoConteudo> tipos);
 
+    List<Conteudo> findByTipoInOrderByDataInicioDesc(List<TipoConteudo> tipos);
+
     List<Conteudo> findByTipoOrderByDataInicioAsc(TipoConteudo tipo);
 
     List<Conteudo> findByTipoOrderByDataInicioDesc(TipoConteudo tipo);
 
     List<Conteudo> findByTipoInAndInscricoesAteGreaterThanEqualOrderByInscricoesAteAsc(
             List<TipoConteudo> tipos, LocalDate data);
+
+    List<Conteudo> findByModeloEquipeAndSorteioRealizadoNot(Boolean sorteioRealizado);
 }

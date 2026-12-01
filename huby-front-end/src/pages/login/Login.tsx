@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGoogleLogin } from '@react-oauth/google';
+import { salvarAutenticacao } from '../../services/sessao';
 import './Login.css';
 
 type LoginProps = {};
@@ -32,12 +33,10 @@ export function Login(_props: LoginProps) {
       const textoBruto = await resposta.text();
 
       if (resposta.ok) {
-        const usuarioLogado = JSON.parse(textoBruto);
-        try {
-          localStorage.setItem('huby_user', JSON.stringify(usuarioLogado));
-        } catch {
-          localStorage.setItem('huby_user', JSON.stringify({ ...usuarioLogado, avatarUrl: '', bannerUrl: '' }));
-        };
+        if (!salvarAutenticacao(JSON.parse(textoBruto))) {
+          setMensagem('Erro: Sessão não emitida. Reinicie o backend e entre novamente.');
+          return;
+        }
         navigate('/perfil');
       } else {
         setMensagem(textoBruto || 'Erro: Login ou senha incorretos.');
@@ -63,12 +62,10 @@ export function Login(_props: LoginProps) {
         const textoBruto = await resposta.text();
 
         if (resposta.ok) {
-          const usuarioLogado = JSON.parse(textoBruto);
-          try {
-          localStorage.setItem('huby_user', JSON.stringify(usuarioLogado));
-        } catch {
-          localStorage.setItem('huby_user', JSON.stringify({ ...usuarioLogado, avatarUrl: '', bannerUrl: '' }));
-        };
+          if (!salvarAutenticacao(JSON.parse(textoBruto))) {
+            setMensagem('Erro: Sessão não emitida. Reinicie o backend e entre novamente.');
+            return;
+          }
           navigate('/perfil');
         } else {
           setMensagem(textoBruto || 'Erro ao autenticar com Google.');

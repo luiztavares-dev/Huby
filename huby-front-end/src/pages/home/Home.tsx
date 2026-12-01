@@ -1,15 +1,20 @@
 import './Home.css'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 
 import BarraDePesquisa from '../../components/searchBar/SearchBar'
 import { Select } from '../../components/select/Select'
 import GameDetails, { type Game } from '../../components/gameDetails/GameDetails'
+import { CartaoEvento } from '../../components/eventoCard/EventoCard'
+import { EventoDetails } from '../../components/eventoDetails/EventoDetails'
 import { PostarJogo } from '../../components/postarJogo/PostarJogo'
 import categoriesData from '../../data/DadosCategories.json'
+import type { EventoApi } from '../../services/eventos'
 import { buscarCarrosseisHome, linkJogoValido, type CarrosselApi, type ConteudoApi } from '../../services/home'
 import { usuarioLogado } from '../../services/sessao'
+import { aoFalharImagem, imagemSegura } from '../../utils/imagem'
 import {
     adicionarBiblioteca,
     buscarBiblioteca,
@@ -71,6 +76,7 @@ type HomeGame = Game & {
     dataPublicacao?: string | null
     preco: number
     linkUrl?: string | null
+    evento?: EventoApi
 }
 
 type AcaoPendente = {
@@ -117,6 +123,7 @@ function paraGame(item: ConteudoApi): HomeGame {
         longDescription: item.descricaoLonga,
         developer: item.desenvolvedor,
         image: item.imagem,
+        midias: item.midias ?? [],
         tags: item.tags ?? [],
         score: item.nota ?? 0,
         reviews: item.avaliacoes ?? 0,
@@ -128,14 +135,27 @@ function paraGame(item: ConteudoApi): HomeGame {
         dataPublicacao: item.dataPublicacao,
         dataInicio: item.dataInicio,
         dataFim: item.dataFim,
+        tema: item.tema,
+        inscricoesInicio: item.inscricoesInicio,
+        inscricoesFim: item.inscricoesFim,
+        inscricoesAte: item.inscricoesAte,
+        desenvolvimentoInicio: item.desenvolvimentoInicio,
+        desenvolvimentoFim: item.desenvolvimentoFim,
+        analiseInicio: item.analiseInicio,
+        analiseFim: item.analiseFim,
+        dataPremiacao: item.dataPremiacao,
+        cronograma: item.cronograma,
         participantes: item.participantes,
         local: item.local,
-        comentarios: item.comentarios ?? []
+        comentarios: item.comentarios ?? [],
+        evento: (item.tipo === 'GAME_JAM' || item.tipo === 'EVENTO') ? (item as EventoApi) : undefined
     }
 }
 
 function paraSecao(carrossel: CarrosselApi): Secao | null {
-    const jogos = carrossel.itens.filter((item) => item.tipo === 'JOGO')
+    const jogos = carrossel.itens.filter((item) => (
+        item.tipo === 'JOGO' || item.tipo === 'GAME_JAM' || item.tipo === 'EVENTO'
+    ))
 
     if (jogos.length === 0) return null
 
@@ -175,9 +195,39 @@ function PlatformIcon({ type }: { type: 'website' | 'mobile' | 'pc' }) {
 }
 
 const platformLabels: Record<'website' | 'mobile' | 'pc', string> = {
-    pc: 'PC',
-    website: 'Navegador',
-    mobile: 'Celular'
+    pc: 'Jogo criado para PC.',
+    website: 'Jogo criado para navegador.',
+    mobile: 'Jogo criado para celular.'
+}
+
+type PlataformaJogo = keyof typeof platformLabels
+
+type TooltipJogo = {
+    texto: string
+    tag: string | null
+    plataforma: PlataformaJogo | null
+    alvo: HTMLElement
+    larguraMaxima: number
+    left: number
+    top: number
+    acima: boolean
+}
+
+function posicionarTooltip(alvo: HTMLElement, larguraMaxima: number) {
+    const caixa = alvo.getBoundingClientRect()
+    const margem = 12
+    const largura = Math.min(larguraMaxima, window.innerWidth - margem * 2)
+    const left = Math.max(margem, Math.min(caixa.left, window.innerWidth - largura - margem))
+    const alturaEstimada = 128
+    const cabeAbaixo = caixa.bottom + 8 + alturaEstimada <= window.innerHeight - margem
+    const cabeAcima = caixa.top - 8 - alturaEstimada >= margem
+    const acima = !cabeAbaixo && cabeAcima
+
+    return {
+        left,
+        top: acima ? caixa.top - 8 : cabeAbaixo ? caixa.bottom + 8 : margem,
+        acima
+    }
 }
 
 function Stars({ score }: { score: number }) {
@@ -197,11 +247,45 @@ function GameCard({ game, isSelected, onSelect }: {
     isSelected: boolean
     onSelect: (game: HomeGame) => void
 }) {
-    const [activeTag, setActiveTag] = useState<{ tag: string; descricao: string } | null>(null)
+    const [tooltip, setTooltip] = useState<TooltipJogo | null>(null)
+    const tooltipId = `game-card-tooltip-${game.id}`
 
-    const showTag = (tag: string) => {
-        setActiveTag({ tag, descricao: getCategoriaInfo(tag) })
+    const showTooltip = (
+        texto: string,
+        alvo: HTMLElement,
+        tag: string | null,
+        plataforma: PlataformaJogo | null,
+        larguraMaxima: number
+    ) => {
+        setTooltip({
+            texto,
+            tag,
+            plataforma,
+            alvo,
+            larguraMaxima,
+            ...posicionarTooltip(alvo, larguraMaxima)
+        })
     }
+
+    const tooltipAlvo = tooltip?.alvo
+    const tooltipLargura = tooltip?.larguraMaxima
+
+    useEffect(() => {
+        if (!tooltipAlvo || tooltipLargura === undefined) return
+
+        const reposicionar = () => {
+            setTooltip((atual) => atual?.alvo === tooltipAlvo
+                ? { ...atual, ...posicionarTooltip(tooltipAlvo, tooltipLargura) }
+                : atual)
+        }
+
+        window.addEventListener('resize', reposicionar)
+        window.addEventListener('scroll', reposicionar, true)
+        return () => {
+            window.removeEventListener('resize', reposicionar)
+            window.removeEventListener('scroll', reposicionar, true)
+        }
+    }, [tooltipAlvo, tooltipLargura])
 
     const isJogo = game.tipo === 'JOGO'
     const participantes = formatarParticipantes(game.participantes)
@@ -222,7 +306,7 @@ function GameCard({ game, isSelected, onSelect }: {
             }}
         >
             <div className="game-card-image">
-                <img src={game.image} alt={game.title} />
+                <img src={imagemSegura(game.image)} alt={game.title} onError={aoFalharImagem} />
             </div>
 
             <div className="game-card-body">
@@ -249,14 +333,27 @@ function GameCard({ game, isSelected, onSelect }: {
                         <button
                             key={`${game.id}-${tag}`}
                             type="button"
-                            className={`game-card-tag ${activeTag?.tag === tag ? 'is-active' : ''}`}
-                            onMouseEnter={() => showTag(tag)}
-                            onMouseLeave={() => setActiveTag(null)}
-                            onFocus={() => showTag(tag)}
-                            onBlur={() => setActiveTag(null)}
+                            className={`game-card-tag ${tooltip?.tag === tag ? 'is-active' : ''}`}
+                            aria-describedby={tooltip?.tag === tag ? tooltipId : undefined}
+                            onMouseEnter={(event) => showTooltip(
+                                getCategoriaInfo(tag),
+                                event.currentTarget,
+                                tag,
+                                null,
+                                280
+                            )}
+                            onMouseLeave={() => setTooltip(null)}
+                            onFocus={(event) => showTooltip(
+                                getCategoriaInfo(tag),
+                                event.currentTarget,
+                                tag,
+                                null,
+                                280
+                            )}
+                            onBlur={() => setTooltip(null)}
                             onClick={(event) => {
                                 event.stopPropagation()
-                                showTag(tag)
+                                showTooltip(getCategoriaInfo(tag), event.currentTarget, tag, null, 280)
                             }}
                         >
                             {tag}
@@ -266,30 +363,64 @@ function GameCard({ game, isSelected, onSelect }: {
                     {game.platforms.length > 0 && (
                         <span className="game-card-platforms">
                             {game.platforms.map((platform) => (
-                                <span key={platform} title={platformLabels[platform]} aria-label={platformLabels[platform]}>
+                                <span
+                                    key={platform}
+                                    className="game-card-platform"
+                                    role="img"
+                                    tabIndex={0}
+                                    aria-label={platformLabels[platform]}
+                                    aria-describedby={tooltip?.plataforma === platform ? tooltipId : undefined}
+                                    onMouseEnter={(event) => showTooltip(
+                                        platformLabels[platform],
+                                        event.currentTarget,
+                                        null,
+                                        platform,
+                                        220
+                                    )}
+                                    onMouseLeave={() => setTooltip(null)}
+                                    onFocus={(event) => showTooltip(
+                                        platformLabels[platform],
+                                        event.currentTarget,
+                                        null,
+                                        platform,
+                                        220
+                                    )}
+                                    onBlur={() => setTooltip(null)}
+                                >
                                     <PlatformIcon type={platform} />
                                 </span>
                             ))}
                         </span>
                     )}
                 </div>
-
-                <div className={`game-card-tooltip ${activeTag ? 'is-open' : ''}`}>
-                    <div className="game-card-tooltip-clip">
-                        <p>{activeTag?.descricao}</p>
-                    </div>
-                </div>
             </div>
+            {tooltip && createPortal(
+                <div
+                    id={tooltipId}
+                    className={`game-card-tooltip-popover ${tooltip.tag ? 'is-category' : 'is-platform'} ${tooltip.acima ? 'is-above' : ''}`}
+                    role="tooltip"
+                    style={{
+                        left: tooltip.left,
+                        top: tooltip.top,
+                        maxWidth: tooltip.larguraMaxima
+                    }}
+                >
+                    {tooltip.texto}
+                </div>,
+                document.body
+            )}
         </article>
     )
 }
 
-function CarouselSection({ title, subtitle, items, selectedId, onSelect }: {
+function CarouselSection({ title, subtitle, items, selectedId, selectedEventoId, onSelect, onSelectEvento }: {
     title: string
     subtitle?: string
     items: HomeGame[]
     selectedId: string | null
+    selectedEventoId: string | null
     onSelect: (game: HomeGame) => void
+    onSelectEvento: (evento: EventoApi) => void
 }) {
     const trackRef = useRef<HTMLDivElement | null>(null)
     const [canScrollLeft, setCanScrollLeft] = useState(false)
@@ -325,12 +456,14 @@ function CarouselSection({ title, subtitle, items, selectedId, onSelect }: {
     const scrollCarousel = (direction: number) => {
         if (!trackRef.current) return
 
-        const cardWidth = trackRef.current.querySelector('.game-card')?.clientWidth ?? 350
+        const cardWidth = trackRef.current.querySelector('.game-card, .evento-card')?.clientWidth ?? 350
         trackRef.current.scrollBy({
             left: direction * (cardWidth + 20),
             behavior: 'smooth'
         })
     }
+
+    const temEventos = items.some((item) => item.evento !== undefined)
 
     return (
         <div className="home-section">
@@ -353,14 +486,23 @@ function CarouselSection({ title, subtitle, items, selectedId, onSelect }: {
                     ‹
                 </button>
 
-                <div className="home-carousel" ref={trackRef}>
+                <div className={`home-carousel ${temEventos ? 'is-eventos' : ''}`} ref={trackRef}>
                     {items.map((game) => (
-                        <GameCard
-                            key={game.id}
-                            game={game}
-                            isSelected={selectedId === game.id}
-                            onSelect={onSelect}
-                        />
+                        game.evento ? (
+                            <CartaoEvento
+                                key={game.id}
+                                evento={game.evento}
+                                isSelected={selectedEventoId === game.id}
+                                onAbrir={onSelectEvento}
+                            />
+                        ) : (
+                            <GameCard
+                                key={game.id}
+                                game={game}
+                                isSelected={selectedId === game.id}
+                                onSelect={onSelect}
+                            />
+                        )
                     ))}
                 </div>
 
@@ -647,6 +789,8 @@ export function Home() {
     const navigate = useNavigate()
     const [usuario] = useState(() => usuarioLogado())
     const [selectedGame, setSelectedGame] = useState<Game | null>(null)
+    const [selectedEvento, setSelectedEvento] = useState<EventoApi | null>(null)
+    const [avisoEvento, setAvisoEvento] = useState<string | null>(null)
     const [secoes, setSecoes] = useState<Secao[]>([])
     const [carregando, setCarregando] = useState(true)
     const [erro, setErro] = useState<string | null>(null)
@@ -697,6 +841,20 @@ export function Home() {
         setSelectedGame(null)
         setAviso(null)
     }, [])
+    const closeEvento = useCallback(() => {
+        setSelectedEvento(null)
+        setAvisoEvento(null)
+    }, [])
+    const abrirJogo = useCallback((game: HomeGame) => {
+        setSelectedEvento(null)
+        setAvisoEvento(null)
+        setSelectedGame(game)
+    }, [])
+    const abrirEvento = useCallback((evento: EventoApi) => {
+        setSelectedGame(null)
+        setAviso(null)
+        setSelectedEvento(evento)
+    }, [])
     const closeFiltros = useCallback(() => setFiltrosAbertos(false), [])
     const closePostarJogo = useCallback(() => setPostarAberto(false), [])
     const recarregar = useCallback(() => setTentativa((valor) => valor + 1), [])
@@ -708,9 +866,25 @@ export function Home() {
         }
 
         setSelectedGame(null)
+        setSelectedEvento(null)
+        setAvisoEvento(null)
         setFiltrosAbertos(false)
         setAviso(null)
         setPostarAberto(true)
+    }
+
+    const adicionarJogoBiblioteca = async (jogoId: string) => {
+        if (!usuario.id) {
+            setAvisoEvento('Entre na sua conta para adicionar jogos à biblioteca.')
+            return
+        }
+        try {
+            await adicionarBiblioteca(usuario.id, jogoId)
+            setBibliotecaIds((atual) => new Set(atual).add(jogoId))
+            setAvisoEvento('Jogo adicionado à biblioteca.')
+        } catch (error) {
+            setAvisoEvento(error instanceof Error ? error.message : 'Não foi possível adicionar o jogo.')
+        }
     }
 
     const salvar = async (game: Game) => {
@@ -863,7 +1037,9 @@ export function Home() {
                         subtitle={secao.subtitle}
                         items={secao.items}
                         selectedId={selectedGame?.id ?? null}
-                        onSelect={setSelectedGame}
+                        selectedEventoId={selectedEvento?.id ?? null}
+                        onSelect={abrirJogo}
+                        onSelectEvento={abrirEvento}
                     />
                 ))}
 
@@ -889,6 +1065,16 @@ export function Home() {
                 notice={aviso}
                 onSave={salvar}
                 onBuy={comprar}
+            />
+
+            <EventoDetails
+                evento={selectedEvento}
+                isOpen={selectedEvento !== null}
+                onClose={closeEvento}
+                bibliotecaIds={bibliotecaIds}
+                comprasIds={comprasIds}
+                onAddBiblioteca={adicionarJogoBiblioteca}
+                notice={avisoEvento}
             />
 
             <PostarJogo

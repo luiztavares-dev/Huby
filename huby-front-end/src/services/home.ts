@@ -1,4 +1,10 @@
-import type { ComentarioApi, TipoConteudo } from '../types/conteudo'
+import type { AvaliacaoConteudoApi, ComentarioApi, TipoConteudo } from '../types/conteudo'
+import { limparSessao, obterTokenSessao, SessaoExpiradaError } from './sessao'
+
+export type MidiaJogoApi = {
+    tipo: 'image' | 'video'
+    url: string
+}
 
 export type ConteudoApi = {
     id: string
@@ -8,6 +14,7 @@ export type ConteudoApi = {
     descricaoLonga: string
     desenvolvedor: string
     imagem: string
+    midias?: MidiaJogoApi[] | null
     tags: string[]
     plataformas: string[]
     nota: number
@@ -18,12 +25,23 @@ export type ConteudoApi = {
     dataPublicacao?: string | null
     dataInicio?: string | null
     dataFim?: string | null
+    tema?: string | null
+    inscricoesInicio?: string | null
+    inscricoesFim?: string | null
+    inscricoesAte?: string | null
+    desenvolvimentoInicio?: string | null
+    desenvolvimentoFim?: string | null
+    analiseInicio?: string | null
+    analiseFim?: string | null
+    dataPremiacao?: string | null
+    cronograma?: Array<{ titulo: string; periodo: string }> | null
     participantes?: number | null
     local?: string | null
     gameJamId?: string | null
     linkUrl?: string | null
     criadorId?: string | null
     comentarios?: ComentarioApi[] | null
+    avaliacoesConteudo?: AvaliacaoConteudoApi[] | null
 }
 
 export type CarrosselApi = {
@@ -42,6 +60,7 @@ export type NovoJogoApi = {
     descricaoLonga: string
     desenvolvedor: string
     imagem?: string
+    midias?: MidiaJogoApi[]
     linkUrl: string
     tags: string[]
     plataformas: PlataformaJogoApi[]
@@ -90,4 +109,32 @@ export async function publicarJogo(payload: NovoJogoApi): Promise<ConteudoApi> {
     }
 
     return resposta.json() as Promise<ConteudoApi>
+}
+
+export async function excluirConteudo({ conteudoId, tipo }: {
+    conteudoId: string
+    tipo: 'JOGO' | 'EVENTO' | 'GAME_JAM'
+}): Promise<void> {
+    const token = obterTokenSessao()
+    if (!token) {
+        throw new SessaoExpiradaError('Sua sessão expirou. Entre novamente para excluir o conteúdo.')
+    }
+
+    const recurso = tipo === 'JOGO' ? 'jogos' : 'eventos'
+    const resposta = await fetch(`${API_URL}/api/${recurso}/${encodeURIComponent(conteudoId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+    })
+
+    if (!resposta.ok) {
+        const corpo = await resposta.json().catch(() => null) as string | { mensagem?: string; message?: string } | null
+        const mensagem = typeof corpo === 'string'
+            ? corpo
+            : corpo?.mensagem ?? corpo?.message ?? `Não foi possível excluir o conteúdo (HTTP ${resposta.status}).`
+        if (resposta.status === 401) {
+            limparSessao()
+            throw new SessaoExpiradaError(mensagem)
+        }
+        throw new Error(mensagem)
+    }
 }

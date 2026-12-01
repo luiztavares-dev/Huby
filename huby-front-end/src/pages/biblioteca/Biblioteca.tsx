@@ -7,6 +7,7 @@ import { Select } from '../../components/select/Select'
 import { buscarJogos, linkJogoValido, type ConteudoApi } from '../../services/home'
 import { buscarBiblioteca, buscarCompras, comprarJogo, removerBiblioteca } from '../../services/usuarios'
 import { usuarioLogado } from '../../services/sessao'
+import { aoFalharImagem, imagemSegura } from '../../utils/imagem'
 import './Biblioteca.css'
 
 type FiltroBiblioteca = 'todos' | 'gratuitos' | 'pagos'
@@ -39,6 +40,7 @@ function paraGame(jogo: ConteudoApi): Game {
         longDescription: jogo.descricaoLonga,
         developer: jogo.desenvolvedor,
         image: jogo.imagem,
+        midias: jogo.midias ?? [],
         tags: jogo.tags ?? [],
         score: jogo.nota ?? 0,
         reviews: jogo.avaliacoes ?? 0,
@@ -352,7 +354,7 @@ export function Biblioteca() {
                                             onClick={() => abrirDetalhes(jogo)}
                                             aria-label={`Ver detalhes de ${jogo.titulo}`}
                                         >
-                                            <img src={jogo.imagem || '/imagem-polvojam.jpg'} alt={jogo.titulo} />
+                                            <img src={imagemSegura(jogo.imagem)} alt={jogo.titulo} onError={aoFalharImagem} />
                                             <span className={`biblioteca-card-status ${comprado ? 'is-comprado' : ''}`}>
                                                 {comprado ? 'Comprado' : 'Salvo'}
                                             </span>
@@ -393,7 +395,7 @@ export function Biblioteca() {
 
                                             <div className="biblioteca-card-acoes">
                                                 <button type="button" onClick={() => abrirDetalhes(jogo)}>Ver detalhes</button>
-                                                {link && (
+                                                {link && (preco === 0 || comprado) && (
                                                     <a href={link} target="_blank" rel="noreferrer">Abrir jogo</a>
                                                 )}
                                                 {!comprado && (

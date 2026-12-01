@@ -4,9 +4,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -25,16 +29,47 @@ public class AuthController {
     private UsuarioRepository repository;
 
     @Autowired
+    private SessaoService sessaoService;
+
+    @Autowired
     private ConteudoRepository conteudoRepository;
 
     @Autowired
     private EquipeRepository equipeRepository;
+
+    @Autowired
+    private EventoService eventoService;
 
     public record AtividadesPerfilDTO(List<Conteudo> criados,
                                       List<Conteudo> publicados,
                                       List<Conteudo> participados) {
     }
 
+    /** Comentário feito pelo usuário, com o conteúdo em que ele foi publicado. */
+    public record InteracaoComentarioDTO(String id, String texto, Integer curtidas, Boolean editado,
+                                         String criadoEm, int respostas, String conteudoId,
+                                         String conteudoTitulo, TipoConteudo conteudoTipo,
+                                         String conteudoImagem) {
+    }
+
+    /** Avaliação (review) feita pelo usuário, com o jogo avaliado. */
+    public record InteracaoAvaliacaoDTO(String id, Double nota, String texto, Integer curtidas,
+                                        Boolean satirica, String criadoEm, int votosCima, int votosBaixo,
+                                        String conteudoId, String conteudoTitulo,
+                                        TipoConteudo conteudoTipo, String conteudoImagem) {
+    }
+
+    public record InteracoesPerfilDTO(List<InteracaoComentarioDTO> comentarios,
+                                      List<InteracaoAvaliacaoDTO> avaliacoes) {
+    }
+
+    public record RespostaAutenticacao(Usuario usuario, String token, LocalDateTime expiraEm) {
+    }
+
+    private ResponseEntity<RespostaAutenticacao> respostaAutenticada(Usuario usuario) {
+        SessaoService.SessaoEmitida sessao = sessaoService.emitir(usuario);
+        return ResponseEntity.ok(new RespostaAutenticacao(usuario, sessao.token(), sessao.expiraEm()));
+    }
 
     @PostMapping("/registrar")
     public ResponseEntity<?> registrar(@RequestBody Usuario novoUsuario) {
@@ -46,7 +81,7 @@ public class AuthController {
         novoUsuario.setSenha(senhaCriptografada);
 
         Usuario salvo = repository.save(novoUsuario);
-        return ResponseEntity.ok(salvo);
+        return respostaAutenticada(salvo);
     }
 
    
@@ -55,7 +90,7 @@ public class AuthController {
         Usuario usuarioNoBanco = repository.findByLogin(dadosLogin.getLogin());
         
         if (usuarioNoBanco != null && BCrypt.checkpw(dadosLogin.getSenha(), usuarioNoBanco.getSenha())) {
-            return ResponseEntity.ok(usuarioNoBanco);
+            return respostaAutenticada(usuarioNoBanco);
         }
         
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Erro: Login ou senha incorretos.");
@@ -64,13 +99,18 @@ public class AuthController {
    
     @PostMapping("/google")
     public ResponseEntity<?> loginComGoogle(@RequestBody Map<String, String> payload) {
-        String token = payload.get("token");
-        if (token == null) return ResponseEntity.badRequest().body("Erro: Token não fornecido.");
+        String tokenGoogle = payload.get("token");
+        if (tokenGoogle == null) return ResponseEntity.badRequest().body("Erro: Token não fornecido.");
 
         try {
             RestTemplate restTemplate = new RestTemplate();
-            String url = "https://www.googleapis.com/oauth2/v3/userinfo?access_token=" + token;
-            ResponseEntity<Map> response = restTemplate.getForEntity(url, Map.class);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(tokenGoogle);
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    "https://www.googleapis.com/oauth2/v3/userinfo",
+                    HttpMethod.GET,
+                    new HttpEntity<>(headers),
+                    Map.class);
             
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 Map<String, Object> body = response.getBody();
@@ -95,7 +135,7 @@ public class AuthController {
                     usuarioNoBanco.setSenha(BCrypt.hashpw(senhaAleatoria, BCrypt.gensalt()));
                     usuarioNoBanco = repository.save(usuarioNoBanco);
                 }
-                return ResponseEntity.ok(usuarioNoBanco);
+                return respostaAutenticada(usuarioNoBanco);
             }
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Erro: Token do Google inválido.");
@@ -154,7 +194,84 @@ public class AuthController {
                                 Comparator.nullsLast(Comparator.reverseOrder())))
                         .toList();
 
-        return ResponseEntity.ok(new AtividadesPerfilDTO(criados, publicados, participados));
+        return ResponseEntity.ok(new AtividadesPerfilDTO(
+                eventoService.apresentar(criados), publicados, eventoService.apresentar(participados)));
+    }
+
+    /** Comentários e avaliações publicados pelo usuário em jogos, eventos e game jams. */
+    @GetMapping("/perfil/{id}/interacoes")
+    public ResponseEntity<?> buscarInteracoes(@PathVariable String id) {
+        if (!repository.existsById(id)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("mensagem", "Usuário não encontrado."));
+        }
+
+        List<InteracaoComentarioDTO> comentarios = new ArrayList<>();
+        List<InteracaoAvaliacaoDTO> avaliacoes = new ArrayList<>();
+
+        for (Conteudo conteudo : conteudoRepository.findAll()) {
+            // Publicações de comunidade são fórum, não comentários de conteúdo.
+            if (conteudo.getTipo() == null || conteudo.getTipo() == TipoConteudo.COMUNIDADE) continue;
+
+            coletarComentariosDoUsuario(conteudo, conteudo.getComentarios(), id, comentarios);
+            coletarAvaliacoesDoUsuario(conteudo, id, avaliacoes);
+        }
+
+        comentarios.sort(Comparator.comparing(InteracaoComentarioDTO::criadoEm,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        avaliacoes.sort(Comparator.comparing(InteracaoAvaliacaoDTO::criadoEm,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+
+        return ResponseEntity.ok(new InteracoesPerfilDTO(comentarios, avaliacoes));
+    }
+
+    private void coletarComentariosDoUsuario(Conteudo conteudo, List<ComentarioConteudo> lista,
+                                             String usuarioId, List<InteracaoComentarioDTO> destino) {
+        if (lista == null) return;
+
+        for (ComentarioConteudo comentario : lista) {
+            if (comentario == null) continue;
+
+            if (usuarioId.equals(comentario.getAutorId())) {
+                int respostas = comentario.getRespostas() == null ? 0 : comentario.getRespostas().size();
+                destino.add(new InteracaoComentarioDTO(
+                        comentario.getId(),
+                        comentario.getTexto(),
+                        comentario.getCurtidas(),
+                        comentario.getEditado(),
+                        comentario.getCriadoEm() == null ? null : comentario.getCriadoEm().toString(),
+                        respostas,
+                        conteudo.getId(),
+                        conteudo.getTitulo(),
+                        conteudo.getTipo(),
+                        conteudo.getImagem()));
+            }
+
+            coletarComentariosDoUsuario(conteudo, comentario.getRespostas(), usuarioId, destino);
+        }
+    }
+
+    private void coletarAvaliacoesDoUsuario(Conteudo conteudo, String usuarioId,
+                                            List<InteracaoAvaliacaoDTO> destino) {
+        if (conteudo.getAvaliacoesConteudo() == null) return;
+
+        for (AvaliacaoConteudo avaliacao : conteudo.getAvaliacoesConteudo()) {
+            if (avaliacao == null || !usuarioId.equals(avaliacao.getAutorId())) continue;
+
+            destino.add(new InteracaoAvaliacaoDTO(
+                    avaliacao.getId(),
+                    avaliacao.getNota(),
+                    avaliacao.getTexto(),
+                    avaliacao.getCurtidas(),
+                    avaliacao.getSatirica(),
+                    avaliacao.getCriadoEm() == null ? null : avaliacao.getCriadoEm().toString(),
+                    avaliacao.getVotosCima() == null ? 0 : avaliacao.getVotosCima().size(),
+                    avaliacao.getVotosBaixo() == null ? 0 : avaliacao.getVotosBaixo().size(),
+                    conteudo.getId(),
+                    conteudo.getTitulo(),
+                    conteudo.getTipo(),
+                    conteudo.getImagem()));
+        }
     }
 
     private boolean participacaoConfirmada(Equipe equipe, String usuarioId, String username) {
