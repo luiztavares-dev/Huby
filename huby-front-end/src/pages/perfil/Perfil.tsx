@@ -8,6 +8,12 @@ import { limparSessao, obterUsuarioLocal, SessaoExpiradaError } from '../../serv
 import { enviarImagemParaCloudinary } from '../../services/uploads';
 import { adicionarAoCarrinho } from '../../services/carrinho';
 import {
+  editarAvaliacao,
+  editarComentario,
+  excluirAvaliacao,
+  excluirComentario
+} from '../../services/interacoes';
+import {
   adicionarBiblioteca,
   buscarAtividadesPerfil,
   buscarBiblioteca,
@@ -144,12 +150,84 @@ function EstrelasInteracao({ nota }: { nota: number }) {
   );
 }
 
-function ItemComentarioPerfil({ comentario, autor, avatar }: {
+function IconeEditarInteracao() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function IconeExcluirInteracao() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2m3 0-1 14H6L5 6" />
+      <path d="M10 11v5m4-5v5" />
+    </svg>
+  );
+}
+
+function ItemComentarioPerfil({ comentario, autor, avatar, podeGerenciar, onSalvar, onExcluir }: {
   comentario: InteracaoComentarioApi;
   autor: string;
   avatar: string;
+  podeGerenciar: boolean;
+  onSalvar: (comentario: InteracaoComentarioApi, texto: string) => Promise<void>;
+  onExcluir: (comentario: InteracaoComentarioApi) => Promise<void>;
 }) {
   const data = formatarDataAtividade(comentario.criadoEm);
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(comentario.texto);
+  const [acaoPendente, setAcaoPendente] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const iniciarEdicao = () => {
+    setTexto(comentario.texto);
+    setErro('');
+    setEditando(true);
+  };
+
+  const cancelarEdicao = () => {
+    setTexto(comentario.texto);
+    setErro('');
+    setEditando(false);
+  };
+
+  const salvar = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const textoFinal = texto.trim();
+    if (!textoFinal) {
+      setErro('Escreva um comentário.');
+      return;
+    }
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onSalvar(comentario, textoFinal);
+      setEditando(false);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível editar o comentário.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
+
+  const excluir = async () => {
+    if (acaoPendente || !window.confirm('Excluir este comentário?')) return;
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onExcluir(comentario);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível excluir o comentário.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
 
   return (
     <article className="perfil-interacao">
@@ -164,8 +242,40 @@ function ItemComentarioPerfil({ comentario, autor, avatar }: {
         <div className="perfil-interacao-topo">
           <strong>{autor}</strong>
           {data && <span className="perfil-interacao-data">{data}</span>}
+          {comentario.editado && <span className="perfil-interacao-editado">editado</span>}
+          {podeGerenciar && !editando && (
+            <div className="perfil-interacao-acoes">
+              <button type="button" aria-label="Editar comentário" title="Editar comentário" onClick={iniciarEdicao} disabled={acaoPendente}>
+                <IconeEditarInteracao />
+              </button>
+              <button type="button" aria-label="Excluir comentário" title="Excluir comentário" onClick={excluir} disabled={acaoPendente}>
+                <IconeExcluirInteracao />
+              </button>
+            </div>
+          )}
         </div>
-        <p className="perfil-interacao-texto">{comentario.texto}</p>
+        {editando ? (
+          <form className="perfil-interacao-editor" onSubmit={salvar}>
+            <textarea
+              value={texto}
+              onChange={(event) => setTexto(event.target.value)}
+              maxLength={1000}
+              rows={3}
+              aria-label="Editar comentário"
+              autoFocus
+            />
+            {erro && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
+            <div className="perfil-interacao-editor-acoes">
+              <button type="button" onClick={cancelarEdicao} disabled={acaoPendente}>Cancelar</button>
+              <button type="submit" disabled={!texto.trim() || acaoPendente}>
+                {acaoPendente ? 'Salvando…' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="perfil-interacao-texto">{comentario.texto}</p>
+        )}
+        {erro && !editando && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
         <div className="perfil-interacao-rodape">
           <span className="perfil-interacao-metrica" title="Curtidas">
             <IconeCoracaoInteracao />
@@ -186,13 +296,73 @@ function ItemComentarioPerfil({ comentario, autor, avatar }: {
   );
 }
 
-function ItemAvaliacaoPerfil({ avaliacao, autor, avatar }: {
+function ItemAvaliacaoPerfil({ avaliacao, autor, avatar, podeGerenciar, onSalvar, onExcluir }: {
   avaliacao: InteracaoAvaliacaoApi;
   autor: string;
   avatar: string;
+  podeGerenciar: boolean;
+  onSalvar: (
+    avaliacao: InteracaoAvaliacaoApi,
+    dados: { nota: number; texto: string; satirica: boolean }
+  ) => Promise<void>;
+  onExcluir: (avaliacao: InteracaoAvaliacaoApi) => Promise<void>;
 }) {
   const data = formatarDataAtividade(avaliacao.criadoEm);
   const nota = Number.isFinite(avaliacao.nota) ? avaliacao.nota : 0;
+  const [editando, setEditando] = useState(false);
+  const [notaEdicao, setNotaEdicao] = useState(Math.max(1, Math.min(5, Math.round(nota))));
+  const [texto, setTexto] = useState(avaliacao.texto);
+  const [satirica, setSatirica] = useState(Boolean(avaliacao.satirica));
+  const [acaoPendente, setAcaoPendente] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const iniciarEdicao = () => {
+    setNotaEdicao(Math.max(1, Math.min(5, Math.round(nota))));
+    setTexto(avaliacao.texto);
+    setSatirica(Boolean(avaliacao.satirica));
+    setErro('');
+    setEditando(true);
+  };
+
+  const cancelarEdicao = () => {
+    setTexto(avaliacao.texto);
+    setErro('');
+    setEditando(false);
+  };
+
+  const salvar = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const textoFinal = texto.trim();
+    if (!textoFinal) {
+      setErro('Escreva o texto da avaliação.');
+      return;
+    }
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onSalvar(avaliacao, { nota: notaEdicao, texto: textoFinal, satirica });
+      setEditando(false);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível editar a avaliação.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
+
+  const excluir = async () => {
+    if (acaoPendente || !window.confirm('Excluir esta avaliação?')) return;
+
+    setAcaoPendente(true);
+    setErro('');
+    try {
+      await onExcluir(avaliacao);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : 'Não foi possível excluir a avaliação.');
+    } finally {
+      setAcaoPendente(false);
+    }
+  };
 
   return (
     <article className="perfil-interacao">
@@ -207,18 +377,87 @@ function ItemAvaliacaoPerfil({ avaliacao, autor, avatar }: {
         <div className="perfil-interacao-topo">
           <strong>{autor}</strong>
           {data && <span className="perfil-interacao-data">{data}</span>}
-        </div>
-        <div className="perfil-interacao-nota">
-          <EstrelasInteracao nota={nota} />
-          <span className="perfil-interacao-nota-valor">{nota.toFixed(1)}</span>
-          {avaliacao.satirica && (
-            <span className="perfil-interacao-meme">
-              <IconeMemeInteracao />
-              Esta avaliação é um meme
-            </span>
+          {podeGerenciar && !editando && (
+            <div className="perfil-interacao-acoes">
+              <button
+                type="button"
+                aria-label="Editar avaliação"
+                title="Editar avaliação"
+                onClick={iniciarEdicao}
+                disabled={acaoPendente}
+              >
+                <IconeEditarInteracao />
+              </button>
+              <button
+                type="button"
+                aria-label="Excluir avaliação"
+                title="Excluir avaliação"
+                onClick={excluir}
+                disabled={acaoPendente}
+              >
+                <IconeExcluirInteracao />
+              </button>
+            </div>
           )}
         </div>
-        <p className="perfil-interacao-texto">{avaliacao.texto}</p>
+        {editando ? (
+          <form className="perfil-interacao-editor" onSubmit={salvar}>
+            <div className="perfil-interacao-editor-estrelas" role="radiogroup" aria-label="Nota da avaliação">
+              {[1, 2, 3, 4, 5].map((indice) => (
+                <button
+                  key={indice}
+                  type="button"
+                  role="radio"
+                  aria-checked={notaEdicao === indice}
+                  aria-label={`${indice} ${indice === 1 ? 'estrela' : 'estrelas'}`}
+                  className={indice <= notaEdicao ? 'is-ativa' : ''}
+                  onClick={() => setNotaEdicao(indice)}
+                >
+                  <IconeEstrelaInteracao ativa={indice <= notaEdicao} />
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={texto}
+              onChange={(event) => setTexto(event.target.value)}
+              maxLength={2000}
+              rows={3}
+              aria-label="Editar avaliação"
+              autoFocus
+            />
+            <label className="perfil-interacao-editor-satirica">
+              <input
+                type="checkbox"
+                checked={satirica}
+                onChange={(event) => setSatirica(event.target.checked)}
+              />
+              <IconeMemeInteracao />
+              Esta avaliação é um meme
+            </label>
+            {erro && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
+            <div className="perfil-interacao-editor-acoes">
+              <button type="button" onClick={cancelarEdicao} disabled={acaoPendente}>Cancelar</button>
+              <button type="submit" disabled={!texto.trim() || acaoPendente}>
+                {acaoPendente ? 'Salvando…' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="perfil-interacao-nota">
+              <EstrelasInteracao nota={nota} />
+              <span className="perfil-interacao-nota-valor">{nota.toFixed(1)}</span>
+              {avaliacao.satirica && (
+                <span className="perfil-interacao-meme">
+                  <IconeMemeInteracao />
+                  Esta avaliação é um meme
+                </span>
+              )}
+            </div>
+            <p className="perfil-interacao-texto">{avaliacao.texto}</p>
+          </>
+        )}
+        {erro && !editando && <p className="perfil-interacao-erro" role="alert">{erro}</p>}
         <div className="perfil-interacao-rodape">
           <span className="perfil-interacao-metrica" title="Acharam útil">
             <IconeJoinhaInteracao />
@@ -649,6 +888,71 @@ export function Perfil() {
     : null;
   const autorInteracoes = perfilData?.nomeExibicao || perfilData?.username || perfilData?.login.split('@')[0] || '';
 
+  const atualizarInteracoes = (transformar: (dados: InteracoesPerfilApi) => InteracoesPerfilApi) => {
+    setEstadoInteracoes((atual) => {
+      if (!atual.dados || atual.perfilId !== perfilData?.id) return atual;
+      return { ...atual, dados: transformar(atual.dados) };
+    });
+  };
+
+  const salvarComentarioPerfil = async (comentario: InteracaoComentarioApi, texto: string) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para editar o comentário.');
+
+    const atualizado = await editarComentario(comentario.conteudoId, comentario.id, {
+      usuarioId: loggedUser.id,
+      texto
+    });
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      comentarios: dados.comentarios.map((item) => item.id === comentario.id
+        ? { ...item, texto: atualizado.texto, editado: atualizado.editado }
+        : item)
+    }));
+  };
+
+  const removerComentarioPerfil = async (comentario: InteracaoComentarioApi) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para excluir o comentário.');
+
+    await excluirComentario(comentario.conteudoId, comentario.id, loggedUser.id);
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      comentarios: dados.comentarios.filter((item) => item.id !== comentario.id)
+    }));
+  };
+
+  const salvarAvaliacaoPerfil = async (
+    avaliacao: InteracaoAvaliacaoApi,
+    dadosAvaliacao: { nota: number; texto: string; satirica: boolean }
+  ) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para editar a avaliação.');
+
+    const atualizada = await editarAvaliacao(avaliacao.conteudoId, avaliacao.id, {
+      usuarioId: loggedUser.id,
+      ...dadosAvaliacao
+    });
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      avaliacoes: dados.avaliacoes.map((item) => item.id === avaliacao.id
+        ? {
+            ...item,
+            nota: atualizada.nota,
+            texto: atualizada.texto,
+            satirica: atualizada.satirica
+          }
+        : item)
+    }));
+  };
+
+  const removerAvaliacaoPerfil = async (avaliacao: InteracaoAvaliacaoApi) => {
+    if (!isOwner || !loggedUser?.id) throw new Error('Entre na sua conta para excluir a avaliação.');
+
+    await excluirAvaliacao(avaliacao.conteudoId, avaliacao.id, loggedUser.id);
+    atualizarInteracoes((dados) => ({
+      ...dados,
+      avaliacoes: dados.avaliacoes.filter((item) => item.id !== avaliacao.id)
+    }));
+  };
+
   const abrirConfirmacaoExclusao = (conteudo: ConteudoApi) => {
     setConteudoParaExcluir(conteudo);
     setNomeExclusao('');
@@ -751,6 +1055,7 @@ export function Perfil() {
   if (!loggedUser || !perfilData) return null;
 
   const loggedSigoPerfil = !isOwner && loggedUser.seguindo?.includes(perfilData.id);
+  const podeGerenciarInteracoes = Boolean(isOwner && loggedUser.id === perfilData.id);
   const tentarCarregarInteracoes = () => {
     setEstadoInteracoes({ perfilId: perfilData.id, status: 'carregando', dados: null, mensagem: '' });
     setTentativaInteracoes((atual) => atual + 1);
@@ -1148,6 +1453,9 @@ export function Perfil() {
                       comentario={comentario}
                       autor={autorInteracoes}
                       avatar={perfilData.avatarUrl}
+                      podeGerenciar={podeGerenciarInteracoes}
+                      onSalvar={salvarComentarioPerfil}
+                      onExcluir={removerComentarioPerfil}
                     />
                   ))
                 ) : (
@@ -1175,6 +1483,9 @@ export function Perfil() {
                       avaliacao={avaliacao}
                       autor={autorInteracoes}
                       avatar={perfilData.avatarUrl}
+                      podeGerenciar={podeGerenciarInteracoes}
+                      onSalvar={salvarAvaliacaoPerfil}
+                      onExcluir={removerAvaliacaoPerfil}
                     />
                   ))
                 ) : (
